@@ -130,8 +130,10 @@ func (s *Scanner) Run(ctx context.Context) {
 	t := time.NewTicker(recheck)
 	defer t.Stop()
 	guard := &homeGuard{dir: s.StateDir}
+	files := newFileGuard(s.dir())
 	for {
 		s.guardHome(guard)
+		s.guardFiles(files)
 		sig, set, labels := s.current()
 		if sig != lastSig {
 			stop()
@@ -219,7 +221,7 @@ func (s *Scanner) scan(ctx context.Context, e *rules.Engine) {
 			if !rules.ValidLogPath(sp.Source) {
 				return
 			}
-			t := &tailer{path: sp.Source, pos: s.pos, out: lines, log: s.Log}
+			t := &tailer{path: sp.Source, pos: s.pos, out: lines, log: s.Log, alert: s.pushAlert}
 			t.run(ctx)
 		}()
 	}
@@ -373,4 +375,24 @@ func (s *Scanner) guardHome(g *homeGuard) {
 	if ev != nil {
 		s.q.push(*ev, s.urgent(ev.Severity))
 	}
+}
+
+// guardFiles: kiểm file hệ thống bị đổi (fileguard.go). Thư mục không đọc được thì ghi log tối đa mỗi giờ.
+func (s *Scanner) guardFiles(g *fileGuard) {
+	now := time.Now()
+	ev, err := g.check(now)
+	if err != nil && now.Sub(g.errAt) > time.Hour {
+		s.Log.Warn("kiểm file hệ thống: có mục không đọc được (bỏ qua mục đó)", "err", err)
+		g.errAt = now
+	}
+	if ev != nil {
+		s.Log.Warn("file hệ thống thay đổi", "muc", ev.Count, "muc_do", ev.Severity)
+		s.q.push(*ev, s.urgent(ev.Severity))
+	}
+}
+
+// pushAlert: sự kiện agent tự sinh (không qua bộ rule), ví dụ file log bị cắt / xóa (tail.go).
+func (s *Scanner) pushAlert(ev protocol.LogEvent) {
+	s.Log.Warn("sự kiện của agent", "rule", ev.RuleID, "nguon", ev.Source, "muc_do", ev.Severity)
+	s.q.push(ev, s.urgent(ev.Severity))
 }

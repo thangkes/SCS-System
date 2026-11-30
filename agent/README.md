@@ -105,6 +105,31 @@ quyền này không bị mượn qua rule đọc log, agent **chỉ đọc file 
 symlink tới `/etc/shadow` → agent bỏ qua file và ghi cảnh báo, không gửi dòng nào lên server. Các log thường dùng
 (`auth.log`, `syslog` thuộc nhóm `adm`; `dpkg.log` đọc chung) không bị ảnh hưởng.
 
+### Kiểm file hệ thống và chống xóa dấu vết log (thay auditd khi máy chưa cài)
+
+Không cần root trên từng máy, không cần bộ rule: agent tự làm, gửi sự kiện như rule thường.
+
+- **`SCS-AGENT-FILECHG-01` — file hệ thống bị đổi.** Mỗi 30 giây agent `lstat` một danh sách cố định
+  (`internal/watch/fileguard.go`): sudoers(.d), sshd_config(.d), passwd / shadow / group / gshadow, crontab, cron.d,
+  cron.hourly / daily / weekly / monthly, crontab của user (`/var/spool/cron/crontabs`), `/etc/systemd/system` (2 cấp, gồm
+  `*.wants` và drop-in `*.d`), `/etc/systemd/user`, pam.d, `ld.so.preload`, ld.so.conf.d, rc.local, profile.d, profile,
+  bash.bashrc, environment, xdg/autostart, nguồn và khóa apt (sources.list(.d), trusted.gpg.d), hosts, resolv.conf,
+  docker/daemon.json. So với lần trước: thêm, xóa, đổi
+  nội dung (kích thước / mtime), quyền, chủ, inode, đích symlink, hoặc **chỉ ctime đổi** (thường là sửa rồi đặt mtime
+  về như cũ). **Không đọc nội dung file**; liệt kê thư mục chỉ root đọc được (sudoers.d, crontabs) là nhờ
+  `CAP_DAC_READ_SEARCH`, chỉ lấy tên và thông tin file. Mức: **high**; **low** khi dpkg / apt vừa chạy trong 15 phút
+  (có thể do cập nhật gói); `ld.so.preload` xuất hiện / đổi luôn **critical**. Gộp tối đa một sự kiện / 5 phút, mốc lưu
+  ở `scan/files.json` (lần đầu chỉ ghi mốc, không báo).
+- **`SCS-AGENT-LOGTAMPER-01` — file log đang theo dõi bị cắt ngắn, bị thay (inode mới), hoặc biến mất quá 5 phút** mà
+  không thấy dấu vết logrotate (file xoay `.1`, `.1.gz`, `-YYYYMMDD` là chính file cũ hoặc vừa tạo / đổi tên trong 15
+  phút). Mức **high**, tối đa một sự kiện / file / 10 phút. Đã thử với logrotate thật (create, copytruncate, có / không
+  nén): không báo nhầm.
+
+Giới hạn: biết file đổi chứ không biết **ai** đổi (cần auditd); sửa rồi trả nguyên trạng giữa hai lần kiểm thì lọt;
+`/home` và `/root` bị sandbox chặn nên không kiểm được `.ssh` của người dùng / root; chỉ kiểm log mà bộ rule đang đọc,
+và lúc agent tắt thì không thấy; root giả được logrotate (đổi tên rồi tạo file mới) hoặc dừng agent (lộ ra thành mất
+liên lạc).
+
 ## Đăng ký
 
 Lần chạy đầu agent sinh khóa Ed25519 (`/etc/scs-agent/key.pem`, quyền 600), gửi gói đăng ký ký bằng khóa đó,

@@ -81,7 +81,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:30px}
   <span class="badge">Giai đoạn 1 · Giám sát</span>
   <h1>SCS-System (Spider Control Scanning): giám sát máy Ubuntu tại nhiều điểm bán</h1>
   <p>Thiết kế và hiện trạng của giai đoạn 1: đăng ký và duyệt máy, truyền dữ liệu mã hóa, agent khung tự cập nhật từ server, cấu hình đặt trên web, quét log theo rule, ước tính tải.</p>
-  <p>Các con số tính tải dùng <strong>quy mô tham chiếu 20.000 máy</strong>; thay bằng quy mô thực tế khi triển khai. Cập nhật theo code ngày 31/10/2026 (bản nháp đầu: 27/10/2026); mục 5, 6 cập nhật 18/11/2026; mục 12, 13, 14, 15, 19 cập nhật 27/11/2026; mục 11, 18 cập nhật 29/11/2026.</p>
+  <p>Các con số tính tải dùng <strong>quy mô tham chiếu 20.000 máy</strong>; thay bằng quy mô thực tế khi triển khai. Cập nhật theo code ngày 31/10/2026 (bản nháp đầu: 27/10/2026); mục 5, 6 cập nhật 18/11/2026; mục 12, 13, 14, 15, 19 cập nhật 27/11/2026; mục 18 cập nhật 29/11/2026; mục 11 cập nhật 30/11/2026.</p>
   <p>Nhãn trạng thái: <span class="st st-done">Đã làm</span> <span class="st st-part">Làm một phần</span> <span class="st st-todo">Chưa làm</span></p>
 </header>
 
@@ -401,6 +401,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:30px}
     <li>Agent chỉ tin <code>agent.env</code>, <code>server-ca.pem</code>, <code>release.pub</code> khi file thuộc root, không phải symlink, nhóm / người khác không ghi được (thư mục <code>/etc/scs-agent</code> thuộc user agent nên trước đây user này thay được file của root trong đó để trỏ agent sang server giả). <span class="st st-done">Đã làm 29/11/2026</span>, kiểm thật trên WSL, chưa phát hành.</li>
     <li>Agent tự xóa <code>.ssh</code> / <code>.rhosts</code> / <code>.shosts</code> trong home của nó (thư mục trạng thái) mỗi 30 giây và gửi sự cố critical <code>SCS-AGENT-SSHKEY-01</code>: mật khẩu khóa và <code>nologin</code> không chặn được đăng nhập SSH bằng khóa để mở đường hầm. <span class="st st-done">Đã làm 29/11/2026</span>, kiểm thật với sshd trên WSL, chưa phát hành.</li>
     <li>Agent chỉ đọc file log mà nó đọc được bằng quyền thường (không nhờ <code>CAP_DAC_READ_SEARCH</code>): trước đây user làm chủ một thư mục trong <code>/var/log</code> có thể đổi file log thành symlink tới <code>/etc/shadow</code>, dòng khớp rule thành mẫu gửi lên server. <span class="st st-done">Đã làm 29/11/2026</span>, kiểm thật trên WSL, chưa phát hành.</li>
+    <li>Thay auditd khi máy chưa cài (không cần root từng máy): agent tự kiểm file hệ thống (sudoers, sshd, tài khoản, cron, unit systemd, PAM, <code>ld.so.preload</code>, apt, hosts…; chỉ thông tin file, không đọc nội dung) → <code>SCS-AGENT-FILECHG-01</code>; báo file log đang theo dõi bị cắt / thay / xóa không phải do logrotate → <code>SCS-AGENT-LOGTAMPER-01</code>. Rule bước 1 (sudo / su / pkexec / cron / dpkg) do phiên bảo mật viết. <span class="st st-done">Đã làm 30/11/2026</span>, kiểm thật trên WSL (logrotate thật không báo nhầm), chưa phát hành.</li>
   </ul>
   <h3>Điểm yếu còn lại (29/11/2026)</h3>
   <ul>

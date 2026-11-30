@@ -52,6 +52,9 @@ Code comments and docs are in Vietnamese.*
   không chạy); tự xóa `.ssh` / `.rhosts` / `.shosts` trong thư mục của nó và báo sự cố critical; chỉ đọc file log mà nó
   đọc được bằng quyền thường (không mượn quyền đọc serial phần cứng để đọc file của root qua symlink). Cả ba đi qua bản
   cập nhật agent, không phải cài lại máy ([chi tiết](agent/README.md)).
+- **Agent tự kiểm file hệ thống** (sudoers, sshd, tài khoản, cron, unit systemd, PAM, `ld.so.preload`…: chỉ thông tin
+  file, không đọc nội dung) và **báo file log bị cắt / xóa / thay** không phải do logrotate — thay cho auditd khi máy
+  chưa cài, không cần root trên từng máy ([chi tiết](agent/README.md)).
 
 ## Cổng
 
