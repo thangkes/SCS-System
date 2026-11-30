@@ -142,6 +142,28 @@ func TestNoPrivilegeEscalation(t *testing.T) {
 		{"POST", "/admin/v1/agent/labels", auth.LevelAgentInfo},
 		{"POST", "/admin/v1/stores/12345", auth.LevelAgentInfo},
 		{"GET", "/admin/v1/devices", auth.LevelView},
+		{"GET", "/admin/v1/alerts", auth.LevelView},
+		{"GET", "/admin/v1/devices/1/periods", auth.LevelView},
+		{"GET", "/admin/v1/lan", auth.LevelView},
+		{"GET", "/admin/v1/stores", auth.LevelView},
+		{"GET", "/admin/v1/server/stats", auth.LevelView},
+		// Mức 7 chỉ thấy Tổng quan / Máy / Cảnh báo / Sức khỏe máy / Thiết bị LAN: API đọc của trang khác chặn.
+		{"GET", "/admin/v1/auto-approve", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/agent/releases", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/agent/fleet", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/agent/config", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/agent/servers", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/cluster", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/server/report", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/server/report.csv", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/server/report.xlsx", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/incidents/report", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/incidents/report.csv", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/incidents/report.xlsx", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/rules", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/rules/source", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/rules/bundle", auth.LevelAgentInfo},
+		{"GET", "/admin/v1/rules/assign", auth.LevelAgentInfo},
 	}
 	for lv := auth.LevelCluster; lv <= auth.LevelView; lv++ {
 		user := "1000" + string(rune('0'+lv))

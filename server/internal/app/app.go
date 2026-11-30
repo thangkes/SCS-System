@@ -144,6 +144,9 @@ func AdminHandler(d Deps) http.Handler {
 	view := lv(auth.LevelView)
 	cluster, rules, agents := lv(auth.LevelCluster), lv(auth.LevelRules), lv(auth.LevelAgents)
 	servers, incidents, agentInfo := lv(auth.LevelServers), lv(auth.LevelIncidents), lv(auth.LevelAgentInfo)
+	// more: trang ngoài Tổng quan / Máy / Cảnh báo / Sức khỏe máy / Thiết bị LAN (báo cáo, rule, agent, cụm, địa chỉ
+	// server, duyệt tự động). Mức 7 (Chỉ xem) chỉ thấy năm trang đó: web ẩn mục, server chặn luôn API đọc của trang khác.
+	more := agentInfo
 	dev := deviceAPI{d}
 	mux.Handle("GET /admin/v1/devices", view(http.HandlerFunc(dev.list)))
 	mux.Handle("GET /admin/v1/devices/{id}", view(httpx.NotImplemented("M6")))
@@ -154,23 +157,23 @@ func AdminHandler(d Deps) http.Handler {
 	mux.Handle("POST /admin/v1/devices/{id}/replace", agents(nudged(dev.replace)))
 	mux.Handle("POST /admin/v1/devices/{id}/reject", agents(nudged(dev.reject)))
 	mux.Handle("POST /admin/v1/devices/{id}/revoke", agents(nudged(dev.revoke)))
-	mux.Handle("GET /admin/v1/auto-approve", view(http.HandlerFunc(dev.autoApprove)))
+	mux.Handle("GET /admin/v1/auto-approve", more(http.HandlerFunc(dev.autoApprove)))
 	mux.Handle("POST /admin/v1/auto-approve", agents(http.HandlerFunc(dev.setAutoApprove)))
 	mux.Handle("GET /admin/v1/alerts", view(http.HandlerFunc(dev.alerts)))
 	mux.Handle("POST /admin/v1/alerts/{id}/ack", incidents(nudged(dev.ackAlert)))
 	ag := agentAPI{d}
-	mux.Handle("GET /admin/v1/agent/releases", view(http.HandlerFunc(ag.releases)))
-	mux.Handle("GET /admin/v1/agent/fleet", view(http.HandlerFunc(ag.fleet)))
+	mux.Handle("GET /admin/v1/agent/releases", more(http.HandlerFunc(ag.releases)))
+	mux.Handle("GET /admin/v1/agent/fleet", more(http.HandlerFunc(ag.fleet)))
 	mux.Handle("POST /admin/v1/agent/rollout", agents(http.HandlerFunc(ag.rollout)))
 	mux.Handle("POST /admin/v1/devices/{id}/test-ring", agentInfo(http.HandlerFunc(ag.testRing)))
-	mux.Handle("GET /admin/v1/agent/config", view(http.HandlerFunc(ag.configs)))
+	mux.Handle("GET /admin/v1/agent/config", more(http.HandlerFunc(ag.configs)))
 	mux.Handle("POST /admin/v1/agent/config", agentInfo(http.HandlerFunc(ag.setConfig)))
 	mux.Handle("POST /admin/v1/agent/labels", agentInfo(http.HandlerFunc(ag.setLabels)))
 	sv := serversAPI{d}
-	mux.Handle("GET /admin/v1/agent/servers", view(http.HandlerFunc(sv.list)))
+	mux.Handle("GET /admin/v1/agent/servers", more(http.HandlerFunc(sv.list)))
 	mux.Handle("POST /admin/v1/agent/servers", servers(http.HandlerFunc(sv.change)))
 	cl := clusterAPI{d}
-	mux.Handle("GET /admin/v1/cluster", view(http.HandlerFunc(cl.status)))
+	mux.Handle("GET /admin/v1/cluster", more(http.HandlerFunc(cl.status)))
 	mux.Handle("POST /admin/v1/cluster/approve", cluster(http.HandlerFunc(cl.approve)))
 	mux.Handle("POST /admin/v1/cluster/unapprove", cluster(http.HandlerFunc(cl.unapprove)))
 	mux.Handle("POST /admin/v1/cluster/reject-join", cluster(http.HandlerFunc(cl.rejectJoin)))
@@ -183,13 +186,13 @@ func AdminHandler(d Deps) http.Handler {
 	mux.Handle("GET /admin/v1/server/stats", view(http.HandlerFunc(statsAPI(d))))
 	mux.Handle("GET /admin/v1/update", cluster(updateAPI(d))) // thông báo bản server mới: mức 0–1
 	rp := reportAPI{d}
-	mux.Handle("GET /admin/v1/server/report", view(http.HandlerFunc(rp.report)))
-	mux.Handle("GET /admin/v1/server/report.csv", view(http.HandlerFunc(rp.reportCSV)))
-	mux.Handle("GET /admin/v1/server/report.xlsx", view(http.HandlerFunc(rp.reportXLSX)))
+	mux.Handle("GET /admin/v1/server/report", more(http.HandlerFunc(rp.report)))
+	mux.Handle("GET /admin/v1/server/report.csv", more(http.HandlerFunc(rp.reportCSV)))
+	mux.Handle("GET /admin/v1/server/report.xlsx", more(http.HandlerFunc(rp.reportXLSX)))
 	ia := incidentAPI{d}
-	mux.Handle("GET /admin/v1/incidents/report", view(http.HandlerFunc(ia.report)))
-	mux.Handle("GET /admin/v1/incidents/report.csv", view(http.HandlerFunc(ia.reportCSV)))
-	mux.Handle("GET /admin/v1/incidents/report.xlsx", view(http.HandlerFunc(ia.reportXLSX)))
+	mux.Handle("GET /admin/v1/incidents/report", more(http.HandlerFunc(ia.report)))
+	mux.Handle("GET /admin/v1/incidents/report.csv", more(http.HandlerFunc(ia.reportCSV)))
+	mux.Handle("GET /admin/v1/incidents/report.xlsx", more(http.HandlerFunc(ia.reportXLSX)))
 	la := lanAPI{d}
 	mux.Handle("GET /admin/v1/lan", view(http.HandlerFunc(la.summary)))
 	mux.Handle("GET /admin/v1/lan/{code}", view(http.HandlerFunc(la.store)))
@@ -199,13 +202,13 @@ func AdminHandler(d Deps) http.Handler {
 	mux.Handle("POST /admin/v1/stores/import", rules(http.HandlerFunc(st.importFile))) // nạp file: mức 2, như nạp rule
 	mux.Handle("POST /admin/v1/stores/{code}", agentInfo(http.HandlerFunc(st.save)))
 	ru := rulesAPI{d}
-	mux.Handle("GET /admin/v1/rules", view(http.HandlerFunc(ru.list)))
-	mux.Handle("GET /admin/v1/rules/source", view(http.HandlerFunc(ru.source)))
-	mux.Handle("GET /admin/v1/rules/bundle", view(http.HandlerFunc(ru.bundle)))
+	mux.Handle("GET /admin/v1/rules", more(http.HandlerFunc(ru.list)))
+	mux.Handle("GET /admin/v1/rules/source", more(http.HandlerFunc(ru.source)))
+	mux.Handle("GET /admin/v1/rules/bundle", more(http.HandlerFunc(ru.bundle)))
 	mux.Handle("POST /admin/v1/rules", rules(http.HandlerFunc(ru.add)))
 	mux.Handle("POST /admin/v1/rules/approve", rules(http.HandlerFunc(ru.approve)))
 	mux.Handle("POST /admin/v1/rules/remove", rules(http.HandlerFunc(ru.remove)))
-	mux.Handle("GET /admin/v1/rules/assign", view(http.HandlerFunc(ru.assignments)))
+	mux.Handle("GET /admin/v1/rules/assign", more(http.HandlerFunc(ru.assignments)))
 	mux.Handle("POST /admin/v1/rules/assign", rules(http.HandlerFunc(ru.assign)))
 	// Nén JSON / CSV của API quản trị (danh sách máy, cảnh báo, báo cáo); không nén luồng SSE và route đăng nhập /
 	// tài khoản (chống BREACH). File giao diện đã nén sẵn trong web.Mount.

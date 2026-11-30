@@ -379,7 +379,7 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
   phạt 1 giờ (agent cũ chờ 1 giờ). Chạy được với agent bản cũ vì server quyết định.
 - **Băng thông** (`SCS_DOWNLOAD_MBPS`, mặc định 20 Mbit/s): tổng phần thân file tải (bản agent, bộ rule) của server;
   heartbeat, log, web không bị giới hạn. Ví dụ bản agent ~7,6 MB: 5.000 máy cần khoảng 4,2 giờ ở 20 Mbit/s.
-- **Thống kê** (trang Agent, mức Chỉ xem; API `GET /admin/v1/agent/fleet`): số máy và % đã lên bản đang phát hành,
+- **Thống kê** (trang Agent, mức 6 trở lên; API `GET /admin/v1/agent/fleet`): số máy và % đã lên bản đang phát hành,
   biểu đồ tiến độ (bảng `rollout_progress`, 5 phút một mốc, giữ 90 ngày) kèm dự kiến lúc xong, lượt tải đang dùng và
   Mbit/s, số máy báo tải / kiểm chữ ký lỗi (agent báo qua heartbeat, tính từ lúc server khởi động), phân bố phiên bản,
   tình trạng bộ rule (đang quét / đã cài chưa quét / chưa có / agent cũ không báo), bảng theo trạng thái máy (mới chờ
@@ -398,7 +398,7 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
 
 ## Báo cáo sự cố
 
-Menu **Báo cáo sự cố** (ngay trên Báo cáo server, mức Chỉ xem). Tính các giai đoạn **cảnh báo** (sự cố từ log) và **mất
+Menu **Báo cáo sự cố** (ngay trên Báo cáo server, mức 6 trở lên). Tính các giai đoạn **cảnh báo** (sự cố từ log) và **mất
 liên lạc** **bắt đầu** trong kỳ — chọn 24 giờ / 7 / 30 / 90 ngày hoặc khoảng ngày (tối đa 400 ngày, giờ của máy server):
 
 - Tổng số, sự cố log / mất liên lạc, theo mức (nghiêm trọng / cao / trung bình), đang mở, cách đóng (admin xử lý / tự đóng
@@ -418,7 +418,7 @@ log, số kết nối agent tối đa, RAM scs-server, dung lượng DB (hỏi 1
 ngày, xóa dòng cũ mỗi giờ; ~1.440 dòng / ngày). Chỉ ghi khi chạy web quản trị (`admin` / `all`); số heartbeat / kết nối
 chỉ có khi `all`.
 
-Web: trang **Báo cáo server** (thanh bên, hoặc nút **Báo cáo** trên khung Server ở Tổng quan; mức Chỉ xem): chọn 24 giờ /
+Web: trang **Báo cáo server** (thanh bên, hoặc nút **Báo cáo** trên khung Server ở Tổng quan; mức 6 trở lên): chọn 24 giờ /
 7 / 30 / 90 ngày hoặc khoảng ngày, gom theo 10 phút / giờ / ngày (giờ của máy server). Có tổng kết (CPU, RAM trung bình và
 đỉnh, ổ đĩa tăng bao nhiêu, tổng nhận / gửi, Mbit/s trung bình và đỉnh, heartbeat, dung lượng DB, % thời gian có số liệu
 — phần thiếu là server tắt), biểu đồ CPU / RAM / băng thông / heartbeat, bảng chi tiết, nút **Xuất Excel (.xlsx)**
@@ -551,7 +551,7 @@ Khi mạng chặn SMTP, dùng **app xác thực** (mục "Đăng nhập bằng a
 | 4 | Địa chỉ server gửi cho agent | Thêm / gỡ / sắp xếp địa chỉ server |
 | 5 | Xác nhận sự cố | Xác nhận cảnh báo, đóng sự cố |
 | 6 | Chỉnh thông tin agent | Cấu hình dịch vụ theo dõi, nhãn máy, nhóm thử |
-| 7 | Chỉ xem | Chỉ đọc (mã **Chỉ xem** lấy qua SSH cũng là mức này) |
+| 7 | Chỉ xem | Chỉ đọc, và chỉ thấy **Tổng quan, Máy, Cảnh báo, Sức khỏe máy, Thiết bị LAN** (mục khác ẩn khỏi menu, server chặn API đọc của chúng). Mã **Chỉ xem** lấy qua SSH cũng là mức này |
 
 Số nhỏ hơn là quyền cao hơn, và mức trên làm được mọi việc của các mức dưới (mức 3 cũng xác nhận được sự cố).
 

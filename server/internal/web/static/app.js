@@ -16,6 +16,9 @@
     'Địa chỉ server gửi cho agent', 'Xác nhận sự cố', 'Chỉnh thông tin agent', 'Chỉ xem'];
   const myLevel = () => (me && Number.isInteger(me.level) ? me.level : LV.view);
   const can = (need) => !!me && myLevel() <= need;
+  // Mức 7 (Chỉ xem) chỉ thấy các trang này; trang khác ẩn khỏi menu và server cũng chặn API đọc của chúng.
+  const VIEW_ROUTES = new Set(['', 'may', 'canh-bao', 'suc-khoe', 'thiet-bi-lan']);
+  const routeOK = (r) => myLevel() < LV.view || VIEW_ROUTES.has(r);
   const isAdmin = () => can(LV.root); // quản trị gốc
   const canAccounts = () => can(LV.cluster); // trang Tài khoản: gốc (tất cả) và mức 1 (chỉ mức 5–7)
 
@@ -521,7 +524,7 @@
   }
 
   function serverCard(j, devices) {
-    const head = (sub) => `<div class="card-head"><h2>Server</h2><span class="sub">${sub}</span><div class="right"><a href="#/bao-cao" class="btn btn-sm">Báo cáo</a></div></div>`;
+    const head = (sub) => `<div class="card-head"><h2>Server</h2><span class="sub">${sub}</span>${routeOK('bao-cao') ? '<div class="right"><a href="#/bao-cao" class="btn btn-sm">Báo cáo</a></div>' : ''}</div>`;
     if (!j) return `${head('Đang tải…')}<p class="hint srv-pad">Đang lấy số liệu…</p>`;
     if (j.error) return `${head('Chỉ xem')}<p class="hint srv-pad">Không lấy được số liệu server: ${esc(j.error)}</p>`;
     const st = j.stats, h = st.host, n = st.net, c = st.scs;
@@ -3621,7 +3624,7 @@
     $('#app').classList.remove('menu-open');
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, query] = raw.split('?');
-    const page = routes[path] ? path : '';
+    const page = routes[path] && routeOK(path) ? path : '';
     $$('[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === page));
     const fresh = view.cloneNode(false);
     view.replaceWith(fresh);
@@ -3873,6 +3876,20 @@
     }
   }
 
+  // applyNavLevel: ẩn mục menu ngoài quyền (mức 7), ẩn cả tiêu đề nhóm không còn mục nào. Tài khoản tự ẩn / hiện riêng.
+  function applyNavLevel() {
+    let group = null, any = false;
+    const close = () => { if (group) group.hidden = !any; };
+    for (const el of $('.nav').children) {
+      if (el.classList.contains('nav-group')) { close(); group = el; any = false; continue; }
+      if (el.dataset.route === undefined) continue;
+      el.hidden = !routeOK(el.dataset.route);
+      if (!el.hidden) any = true;
+    }
+    close();
+    $$('.sidebar-foot [data-route]').forEach((a) => { if (a.id !== 'nav-accounts') a.hidden = !routeOK(a.dataset.route); });
+  }
+
   async function showApp() {
     me = await fetchMe();
     if (!me) { showLogin('Phiên đăng nhập đã hết, hãy đăng nhập lại.'); return; }
@@ -3884,6 +3901,7 @@
     $('#me-role').textContent = roleName;
     $('#me-role').title = `${roleName} · mức quyền ${myLevel()}${me.account ? ' · tài khoản email' : ' · mã SSH'}`;
     $('#me-role').className = `pill no-dot ${isAdmin() ? 'pill-ok' : myLevel() === LV.view ? 'pill-info' : 'pill-warn'}`;
+    applyNavLevel();
     refreshAccountCount();
     refreshPendingCount();
     refreshAlertCount();
