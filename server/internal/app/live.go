@@ -140,8 +140,9 @@ func (l *Live) poll(ctx context.Context) {
 		}
 	}
 	l.tick++
-	state := fmt.Sprintf("%d/%d/%d/%d/%d/%d/%s/%s", p.OpenAlerts, p.Serious, p.Critical, p.Offline, p.Pending, l.rules,
-		p.LastOpen.UTC().Format(time.RFC3339Nano), p.LastAck.UTC().Format(time.RFC3339Nano))
+	state := fmt.Sprintf("%d/%d/%d/%d/%d/%d/%s/%s/%s", p.OpenAlerts, p.Serious, p.Critical, p.Offline, p.Pending, l.rules,
+		p.LastOpen.UTC().Format(time.RFC3339Nano), p.LastAck.UTC().Format(time.RFC3339Nano),
+		p.HandlingAt.UTC().Format(time.RFC3339Nano))
 	sig := state + "/" + p.LastChange.UTC().Format(time.RFC3339Nano)
 	topic := p.LANAt.UTC().Format(time.RFC3339Nano) + "/" + p.HealthAt.UTC().Format(time.RFC3339Nano)
 	if !p.LANAt.IsZero() {

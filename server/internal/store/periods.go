@@ -521,7 +521,7 @@ func (g *Registry) AlertLevel(ctx context.Context, deviceID int64) (string, erro
 
 func (g *Registry) Pulse(ctx context.Context, since time.Time) (app.Pulse, error) {
 	var p app.Pulse
-	var last, lastOpen, lastAck, lanAt, healthAt *time.Time
+	var last, lastOpen, lastAck, lanAt, healthAt, handlingAt *time.Time
 	err := g.pool.QueryRow(ctx, `SELECT
 		count(*) FILTER (WHERE acked_at IS NULL),
 		count(*) FILTER (WHERE acked_at IS NULL AND severity IN ('high', 'critical')),
@@ -529,9 +529,10 @@ func (g *Registry) Pulse(ctx context.Context, since time.Time) (app.Pulse, error
 		count(*) FILTER (WHERE acked_at IS NULL AND kind = 'offline'),
 		(SELECT count(*) FROM devices WHERE status = 'pending'),
 		greatest(max(last_at), max(acked_at)), max(created_at), max(acked_at),
-		(SELECT max(changed_at) FROM lan_sites), (SELECT max(health_at) FROM device_status)
+		(SELECT max(changed_at) FROM lan_sites), (SELECT max(health_at) FROM device_status),
+		(SELECT max(handling_at) FROM device_periods WHERE handling_at IS NOT NULL)
 		FROM alerts`).Scan(&p.OpenAlerts, &p.Serious, &p.Critical, &p.Offline, &p.Pending, &last, &lastOpen, &lastAck,
-		&lanAt, &healthAt)
+		&lanAt, &healthAt, &handlingAt)
 	if err != nil {
 		return p, err
 	}
@@ -549,6 +550,9 @@ func (g *Registry) Pulse(ctx context.Context, since time.Time) (app.Pulse, error
 	}
 	if healthAt != nil {
 		p.HealthAt = *healthAt
+	}
+	if handlingAt != nil {
+		p.HandlingAt = *handlingAt
 	}
 	p.Changed = []app.Alert{}
 	if since.IsZero() || !p.LastChange.After(since) {

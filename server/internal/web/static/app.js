@@ -121,6 +121,7 @@
     const d = $('#drawer');
     d.classList.remove('open');
     d.setAttribute('aria-hidden', 'true');
+    flushLive();
   }
 
 
@@ -280,7 +281,7 @@
   let livePrev = null; // gói thông báo trước (so phần cảnh báo với phần dữ liệu trang)
   function onPulse(p) {
     const alertSig = [p.open_alerts, p.serious, p.critical, p.offline, p.pending, p.rules_pending, p.last_open, p.last_ack,
-      p.last_change].join('|');
+      p.last_change, p.handling_at].join('|');
     const prev = livePrev;
     livePrev = { alertSig, lan: p.lan_at || '', health: p.health_at || '' };
     if (prev && prev.alertSig === alertSig && !(p.changed || []).length) {
@@ -313,9 +314,17 @@
 
   // scheduleLive: tải lại trang đang xem khi có thay đổi, gom nhiều pulse liền nhau (tối đa 1 lần / giây);
   // urgent (cảnh báo mới mở / vừa nâng mức) thì tải ngay. Bỏ qua lúc đang mở hộp thoại / chi tiết máy / đang gõ
-  // (lần pulse sau sẽ tải).
+  // (đánh dấu livePending, tải bù ngay khi đóng khung / hộp thoại, rời ô nhập hoặc quay lại tab).
   let liveTimer = null;
   let liveLast = 0;
+  let livePending = false;
+  const liveBusy = () => $('#dialog').open || $('#drawer').classList.contains('open') ||
+    (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
+  function flushLive() {
+    if (!livePending) return;
+    livePending = false;
+    scheduleLive(false);
+  }
   function scheduleLive(urgent) {
     if (!liveReload) return;
     if (urgent && liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
@@ -323,9 +332,8 @@
     const wait = urgent ? 0 : Math.max(0, 1000 - (Date.now() - liveLast));
     liveTimer = setTimeout(() => {
       liveTimer = null;
-      const busy = $('#dialog').open || $('#drawer').classList.contains('open') ||
-        (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
-      if (!liveReload || busy || document.hidden) return;
+      if (!liveReload) return;
+      if (liveBusy() || document.hidden) { livePending = true; return; }
       liveLast = Date.now();
       liveReload();
     }, wait);
@@ -342,6 +350,11 @@
     return fresh;
   }
   const softSig = {}; // trang → dấu dữ liệu lần vẽ gần nhất (giống thì không vẽ lại)
+
+  // Tải bù: hộp thoại đóng, rời ô nhập (chờ focus chuyển xong), tab hiện lại.
+  $('#dialog').addEventListener('close', () => setTimeout(flushLive, 0));
+  document.addEventListener('focusout', () => setTimeout(flushLive, 0));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) flushLive(); });
 
   function startLive() {
     stopLive();

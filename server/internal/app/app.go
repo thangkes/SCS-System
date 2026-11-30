@@ -118,6 +118,15 @@ func IngestHandler(d Deps) http.Handler {
 	return wrap(d, mux, httpx.PublicAccessLog(d.Log))
 }
 
+// nudged: thao tác ghi đổi số liệu của luồng thông báo (đóng / xử lý sự cố, duyệt / thu hồi máy): xong thì đánh thức
+// luồng ngay, trình duyệt khác thấy luôn thay vì chờ nhịp hỏi DB (liveEvery). Lỗi cũng đánh thức: chỉ thêm một lần hỏi.
+func nudged(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h(w, r)
+		nudgeLive()
+	})
+}
+
 // AdminHandler: web quản trị và API cho giao diện. Đăng nhập bằng mã 6 số lấy qua SSH (lệnh
 // `scs-server login-code`: quản trị gốc / chỉ xem) hoặc tài khoản email (mức quyền 1–7, auth.Level).
 // Mỗi thao tác ghi cần một mức quyền; mức cao hơn (số nhỏ hơn) làm được mọi việc của mức thấp hơn.
@@ -139,16 +148,16 @@ func AdminHandler(d Deps) http.Handler {
 	mux.Handle("GET /admin/v1/devices", view(http.HandlerFunc(dev.list)))
 	mux.Handle("GET /admin/v1/devices/{id}", view(httpx.NotImplemented("M6")))
 	mux.Handle("GET /admin/v1/devices/{id}/periods", view(http.HandlerFunc(dev.timeline)))
-	mux.Handle("POST /admin/v1/periods/{id}/resolve", incidents(http.HandlerFunc(dev.resolve)))
-	mux.Handle("POST /admin/v1/periods/{id}/handling", incidents(http.HandlerFunc(dev.handling)))
-	mux.Handle("POST /admin/v1/devices/{id}/approve", agents(http.HandlerFunc(dev.approve)))
-	mux.Handle("POST /admin/v1/devices/{id}/replace", agents(http.HandlerFunc(dev.replace)))
-	mux.Handle("POST /admin/v1/devices/{id}/reject", agents(http.HandlerFunc(dev.reject)))
-	mux.Handle("POST /admin/v1/devices/{id}/revoke", agents(http.HandlerFunc(dev.revoke)))
+	mux.Handle("POST /admin/v1/periods/{id}/resolve", incidents(nudged(dev.resolve)))
+	mux.Handle("POST /admin/v1/periods/{id}/handling", incidents(nudged(dev.handling)))
+	mux.Handle("POST /admin/v1/devices/{id}/approve", agents(nudged(dev.approve)))
+	mux.Handle("POST /admin/v1/devices/{id}/replace", agents(nudged(dev.replace)))
+	mux.Handle("POST /admin/v1/devices/{id}/reject", agents(nudged(dev.reject)))
+	mux.Handle("POST /admin/v1/devices/{id}/revoke", agents(nudged(dev.revoke)))
 	mux.Handle("GET /admin/v1/auto-approve", view(http.HandlerFunc(dev.autoApprove)))
 	mux.Handle("POST /admin/v1/auto-approve", agents(http.HandlerFunc(dev.setAutoApprove)))
 	mux.Handle("GET /admin/v1/alerts", view(http.HandlerFunc(dev.alerts)))
-	mux.Handle("POST /admin/v1/alerts/{id}/ack", incidents(http.HandlerFunc(dev.ackAlert)))
+	mux.Handle("POST /admin/v1/alerts/{id}/ack", incidents(nudged(dev.ackAlert)))
 	ag := agentAPI{d}
 	mux.Handle("GET /admin/v1/agent/releases", view(http.HandlerFunc(ag.releases)))
 	mux.Handle("GET /admin/v1/agent/fleet", view(http.HandlerFunc(ag.fleet)))

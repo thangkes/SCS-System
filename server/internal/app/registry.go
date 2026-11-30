@@ -110,6 +110,8 @@ type Pulse struct {
 	// liveTopicEvery), trang khác không tải lại.
 	LANAt    time.Time `json:"lan_at,omitzero"`
 	HealthAt time.Time `json:"health_at,omitzero"`
+	// HandlingAt: lần đổi trạng thái xử lý sự cố gần nhất (Chờ thông tin / Đã gửi report) — trạng thái đổi, đẩy ngay.
+	HandlingAt time.Time `json:"handling_at,omitzero"`
 }
 
 // Timeline: dòng thời gian của một máy.
