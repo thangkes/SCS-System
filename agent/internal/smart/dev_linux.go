@@ -168,6 +168,11 @@ func checkDir(dir string) error {
 }
 
 // chgrpAgent cho nhóm scs-agent đọc file kết quả.
+//
+// Dịch vụ scs-agent-smart chạy root nhưng chỉ giữ CAP_SYS_RAWIO + CAP_SYS_ADMIN (không có CAP_CHOWN), mà root
+// không thuộc nhóm scs-agent nên kernel từ chối đổi nhóm (EPERM) — trước đây lỗi này làm tác vụ thoát và không
+// bao giờ có smart.json. Khi đó cho file đọc chung (0644): thư mục kết quả root:scs-agent 750 vẫn chặn mọi user
+// khác, nên chỉ root và nhóm scs-agent đọc được, agent không cần quyền đặc biệt nào.
 func chgrpAgent(p string) error {
 	g, err := user.LookupGroup("scs-agent")
 	if err != nil {
@@ -177,7 +182,11 @@ func chgrpAgent(p string) error {
 	if err != nil {
 		return err
 	}
-	return os.Lchown(p, 0, gid)
+	err = os.Lchown(p, 0, gid)
+	if errors.Is(err, syscall.EPERM) {
+		return os.Chmod(p, 0o644)
+	}
+	return err
 }
 
 // heapBuf: bộ đệm cho ioctl nằm trên heap (Go không dời đối tượng heap), vì địa chỉ được truyền dưới dạng

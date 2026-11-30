@@ -58,6 +58,9 @@ sudo scs-agent smart -out /tmp/smart.json   # đọc SMART tay (tác vụ scs-ag
 chạy `scs-agent smart` mỗi ngày (và 20 phút sau khi bật máy) bằng root nhưng chỉ giữ hai quyền đó, chỉ mở thiết bị ổ
 (`sd*`, `nvme`) ở chế độ **chỉ đọc**, không có mạng, chỉ ghi được `/var/lib/scs-agent-smart/` (root:scs-agent 750 — agent
 đọc được, không ghi / thay được). Agent đọc `smart.json` và gửi kèm trạng thái máy. Không cần cài `smartmontools`.
+File kết quả là `root:root 0644` (tác vụ không có `CAP_CHOWN` để đổi nhóm); thư mục 750 vẫn chặn mọi user ngoài nhóm
+scs-agent. Bản agent trước 30/11/2026 thoát với lỗi `lchown … operation not permitted` ở bước này nên không bao giờ có
+`smart.json` (máy báo "chưa có kết quả SMART"); lên bản mới là tự hết, không phải cài lại.
 
 - **NVMe**: log SMART chuẩn — cờ cảnh báo nghiêm trọng, % tuổi thọ đã dùng, dự phòng còn lại, lỗi media, nhiệt độ, giờ
   chạy, số lần tắt đột ngột.
