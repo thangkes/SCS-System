@@ -113,16 +113,25 @@ symlink tới `/etc/shadow` → agent bỏ qua file và ghi cảnh báo, không 
 Không cần root trên từng máy, không cần bộ rule: agent tự làm, gửi sự kiện như rule thường.
 
 - **`SCS-AGENT-FILECHG-01` — file hệ thống bị đổi.** Mỗi 30 giây agent `lstat` một danh sách cố định
-  (`internal/watch/fileguard.go`): sudoers(.d), sshd_config(.d), passwd / shadow / group / gshadow, crontab, cron.d,
-  cron.hourly / daily / weekly / monthly, crontab của user (`/var/spool/cron/crontabs`), `/etc/systemd/system` (2 cấp, gồm
-  `*.wants` và drop-in `*.d`), `/etc/systemd/user`, pam.d, `ld.so.preload`, ld.so.conf.d, rc.local, profile.d, profile,
-  bash.bashrc, environment, xdg/autostart, nguồn và khóa apt (sources.list(.d), trusted.gpg.d), hosts, resolv.conf,
-  docker/daemon.json. So với lần trước: thêm, xóa, đổi
-  nội dung (kích thước / mtime), quyền, chủ, inode, đích symlink, hoặc **chỉ ctime đổi** (thường là sửa rồi đặt mtime
-  về như cũ). **Không đọc nội dung file**; liệt kê thư mục chỉ root đọc được (sudoers.d, crontabs) là nhờ
-  `CAP_DAC_READ_SEARCH`, chỉ lấy tên và thông tin file. Mức: **high**; **low** khi dpkg / apt vừa chạy trong 15 phút
-  (có thể do cập nhật gói); `ld.so.preload` xuất hiện / đổi luôn **critical**. Gộp tối đa một sự kiện / 5 phút, mốc lưu
-  ở `scan/files.json` (lần đầu chỉ ghi mốc, không báo).
+  (`internal/watch/fileguard.go`) và so với lần trước: thêm, xóa, đổi nội dung (kích thước / mtime), quyền, chủ, inode,
+  đích symlink, hoặc **chỉ ctime đổi** (thường là sửa rồi đặt mtime về như cũ). **Không đọc nội dung file**; liệt kê
+  thư mục chỉ root đọc được (sudoers.d, crontabs) là nhờ `CAP_DAC_READ_SEARCH`, chỉ lấy tên và thông tin file.
+
+  | Nhóm | File | Mức |
+  |---|---|---|
+  | Nghiêm (tool công ty ít đụng) | sudoers(.d), sshd_config(.d), passwd / shadow / group / gshadow, pam.d, pam_env.conf, ld.so.conf.d, rc.local, docker/daemon.json | **high**; **low** khi dpkg / apt / unattended-upgrades vừa chạy trong 15 phút |
+  | Hay tự ghi (hệ thống, tool công ty) | crontab, cron.d, cron.hourly / daily / weekly / monthly, crontab của user, `/etc/systemd/system` và `/etc/systemd/user` (2 cấp, gồm `*.wants`, drop-in `*.d`), profile(.d), environment, bash.bashrc, xdg/autostart, sources.list(.d), trusted.gpg.d, hosts, NetworkManager.conf, NetworkManager/conf.d | **low** (chỉ ghi dòng thời gian); **high** khi thêm quyền ghi cho nhóm / người khác, chủ không còn là root (trừ crontab của user), đổi giữa symlink và file |
+  | Unit của snapd trong `/etc/systemd/system` | `snap-*.mount`, `snap.*.service` / `.timer` / `.socket` (kể cả symlink trong `*.wants`) | **low** khi snapd vừa làm việc trong 15 phút (`/var/lib/snapd/state.json` / `snaps` vừa đổi: refresh tự động), không thì **high** (snap service lạ) |
+  | Rootkit | `ld.so.preload` xuất hiện / đổi | **critical** |
+
+  **Mức trần hiện tại: medium** (`fileGuardMaxSev`, người dùng chốt 30/11/2026 khi đang chỉnh báo nhầm): mọi sự kiện
+  high / critical gửi lên là **medium** — chỉ ghi dòng thời gian của máy, **không mở cảnh báo**; dòng mô tả vẫn ghi mức
+  gốc từng mục (`[high]`, `[critical]`) để lọc / nâng lại sau. Mức chưa cấu hình được từ server: đổi trần cần bản agent mới.
+
+  Không theo dõi `/etc/resolv.conf` (NetworkManager ghi lại mỗi lần mạng đổi, kể cả khi nội dung giữ nguyên — máy thật
+  đã báo nhầm hằng ngày) và `NetworkManager/system-connections/` (ghi khi đổi Wi-Fi). Gộp tối đa một sự kiện / 5 phút,
+  mục mức cao lên đầu dòng mô tả. Mốc lưu ở `scan/files.json` (lần đầu chỉ ghi mốc, không báo); bản agent đổi danh
+  sách thì mục bỏ đi được quên, mục mới thêm được ghi mốc lặng lẽ (không báo hàng loạt khi cập nhật agent).
 - **`SCS-AGENT-LOGTAMPER-01` — file log đang theo dõi bị cắt ngắn, bị thay (inode mới), hoặc biến mất quá 5 phút** mà
   không thấy dấu vết logrotate (file xoay `.1`, `.1.gz`, `-YYYYMMDD` là chính file cũ hoặc vừa tạo / đổi tên trong 15
   phút). Mức **high**, tối đa một sự kiện / file / 10 phút. Đã thử với logrotate thật (create, copytruncate, có / không

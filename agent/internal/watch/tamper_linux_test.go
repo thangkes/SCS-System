@@ -152,7 +152,7 @@ func TestRealFileGuard(t *testing.T) {
 		t.Skip("chỉ chạy tay")
 	}
 	g := newFileGuard(os.Getenv("SCS_GUARD_DIR"))
-	snap, err := g.snapshot()
+	snap, err := g.snapshot(g.paths)
 	n := 0
 	for p := range snap {
 		if strings.HasPrefix(p, "/etc/sudoers.d/") || strings.HasPrefix(p, "/var/spool/cron/crontabs/") {
