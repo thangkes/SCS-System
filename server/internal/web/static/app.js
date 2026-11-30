@@ -1935,7 +1935,9 @@
       <div class="mono hint break-all sample-full">${esc(text)}</div></details>`;
   }
 
-  async function loadTimeline(d, shown = TL_PAGE, shownChanges = TL_CHANGES) {
+  // reload: tải lại trang phía sau khung máy (trang chủ / Cảnh báo) ngay khi đổi trạng thái sự cố,
+  // để cảnh báo đã đóng biến mất luôn thay vì chờ luồng thông báo tức thời.
+  async function loadTimeline(d, shown = TL_PAGE, shownChanges = TL_CHANGES, reload = null) {
     const box = $('#dev-timeline');
     if (!box) return;
     let tl;
@@ -1990,17 +1992,17 @@
         <div class="hint break-all clamp-3">${esc(statusDiff(c.changes, changes[i + 1] && changes[i + 1].changes))}</div></li>`).join('')}</ul>
         ${changes.length > shownChanges ? `<div class="more-row"><button class="btn btn-sm" data-ch-more>Xem thêm ${Math.min(10, changes.length - shownChanges)} lần đổi</button></div>` : ''}` : ''}`;
     const tlMore = box.querySelector('[data-tl-more]');
-    if (tlMore) tlMore.addEventListener('click', () => loadTimeline(d, shown + TL_PAGE, shownChanges));
+    if (tlMore) tlMore.addEventListener('click', () => loadTimeline(d, shown + TL_PAGE, shownChanges, reload));
     const chMore = box.querySelector('[data-ch-more]');
-    if (chMore) chMore.addEventListener('click', () => loadTimeline(d, shown, shownChanges + 10));
+    if (chMore) chMore.addEventListener('click', () => loadTimeline(d, shown, shownChanges + 10, reload));
     box.querySelectorAll('[data-handle]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      if (await handleIncident(b.dataset.handle, b.dataset.cur)) loadTimeline(d, shown, shownChanges);
+      if (await handleIncident(b.dataset.handle, b.dataset.cur)) { loadTimeline(d, shown, shownChanges, reload); if (reload) reload(); }
       else b.disabled = false;
     }));
     box.querySelectorAll('[data-confirm-inc]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
-      if (await confirmIncident(b.dataset.confirmInc)) loadTimeline(d, shown, shownChanges);
+      if (await confirmIncident(b.dataset.confirmInc)) { loadTimeline(d, shown, shownChanges, reload); if (reload) reload(); }
       else b.disabled = false;
     }));
   }
@@ -2050,7 +2052,7 @@
         <button class="btn btn-sm btn-danger" data-dev-action="revoke"${adminOnly(LV.agents)}>Thu hồi máy</button>
       </div><p class="hint">${d.test_ring ? 'Máy đang trong nhóm thử: nhận bản agent mới trước các máy khác.' : 'Máy trong nhóm thử nhận bản agent mới trước để kiểm tra.'}</p></section>` : ''}`);
 
-    loadTimeline(d);
+    loadTimeline(d, TL_PAGE, TL_CHANGES, reload);
 
     // Cài lại máy: mở máy cũ (đã thu hồi) / máy mới thay thế.
     $('#drawer-body').querySelectorAll('[data-open-dev]').forEach((b) => b.addEventListener('click', () => openDeviceById(b.dataset.openDev, reload)));
