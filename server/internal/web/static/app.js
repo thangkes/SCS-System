@@ -203,14 +203,16 @@
   }
 
   // openDeviceById: bấm vào cảnh báo → mở chi tiết máy (tình trạng, dòng thời gian, nút xử lý).
+  // openDeviceById: lấy đúng một máy theo mã (không tải cả danh sách — trước đây danh sách bị cắt ở 1000 máy nên
+  // máy đăng ký sớm báo "không tìm thấy").
   async function openDeviceById(id, reload) {
     if (!id) return;
     try {
-      for (const st of ['approved', 'pending', 'revoked']) {
-        const d = (await getJSON(`/admin/v1/devices?status=${st}`)).devices.find((x) => String(x.id) === String(id));
-        if (d) { showDevice(d, reload); return; }
-      }
-      toast('Không tìm thấy máy này (có thể đã bị xóa).');
+      const r = await api(`/admin/v1/devices/${encodeURIComponent(id)}`);
+      if (r.status === 404) { toast('Không tìm thấy máy này (có thể đã bị xóa).'); return; }
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      showDevice(j.device, reload);
     } catch (err) {
       toast(`Không mở được máy: ${err.message}`);
     }

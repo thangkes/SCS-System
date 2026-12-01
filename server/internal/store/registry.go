@@ -183,7 +183,29 @@ func (g *Registry) SetCertSerial(ctx context.Context, id int64, serial string, n
 	})
 }
 
+// MaxListDevices: số máy tối đa một lần liệt kê theo trạng thái. Trước 01/12/2026 là 1000 — vượt 1000 máy thì
+// máy đăng ký sớm nhất biến mất khỏi trang Máy / Sức khỏe, Tổng quan đếm dừng ở 1000, bấm cảnh báo của máy đó báo
+// "không tìm thấy". Đặt trên quy mô dự kiến (khoảng 25.000 máy); trang Máy vẫn cần phân trang phía server sau này.
+const MaxListDevices = 50000
+
 func (g *Registry) ListDevices(ctx context.Context, status string) ([]app.Device, error) {
+	return g.queryDevices(ctx, `d.status = $1`, MaxListDevices, status)
+}
+
+// GetDevice: một máy theo mã, mọi trạng thái (chi tiết máy khi bấm cảnh báo; sau khi duyệt / thay thế).
+func (g *Registry) GetDevice(ctx context.Context, id int64) (app.Device, error) {
+	list, err := g.queryDevices(ctx, `d.id = $1`, 1, id)
+	if err != nil {
+		return app.Device{}, err
+	}
+	if len(list) == 0 {
+		return app.Device{}, app.ErrNotFound
+	}
+	return list[0], nil
+}
+
+// queryDevices: danh sách máy theo điều kiện where (tham số $1 = arg).
+func (g *Registry) queryDevices(ctx context.Context, where string, limit int, arg any) ([]app.Device, error) {
 	rows, err := g.pool.Query(ctx, `
 		SELECT d.id, d.hostname, d.hostname_ok, coalesce(d.hostname_error, ''), coalesce(d.store_code, ''),
 		       coalesce(d.tn_no, 0), coalesce(d.tn_role, ''), d.status, d.public_key, d.fingerprint,
@@ -202,9 +224,9 @@ func (g *Registry) ListDevices(ctx context.Context, status string) ([]app.Device
 			  AND (upper(o.hostname) = upper(d.hostname)
 			       OR (d.store_code IS NOT NULL AND d.tn_no IS NOT NULL AND o.store_code = d.store_code AND o.tn_no = d.tn_no))
 			ORDER BY (upper(o.hostname) = upper(d.hostname)) DESC, o.id DESC LIMIT 1) c ON true
-		WHERE d.status = $1
+		WHERE `+where+`
 		ORDER BY d.requested_at DESC
-		LIMIT 1000`, status)
+		LIMIT `+strconv.Itoa(limit), arg)
 	if err != nil {
 		return nil, err
 	}
@@ -346,16 +368,14 @@ func (g *Registry) Approve(ctx context.Context, id int64, by, storeOverride stri
 }
 
 func (g *Registry) approvedDevice(ctx context.Context, id int64) (app.Device, error) {
-	list, err := g.ListDevices(ctx, app.DeviceApproved)
+	d, err := g.GetDevice(ctx, id)
 	if err != nil {
 		return app.Device{}, err
 	}
-	for _, d := range list {
-		if d.ID == id {
-			return d, nil
-		}
+	if d.Status != app.DeviceApproved {
+		return app.Device{}, app.ErrNotFound
 	}
-	return app.Device{}, app.ErrNotFound
+	return d, nil
 }
 
 // approveTx: duyệt một máy đang chờ trong transaction tx (người duyệt hoặc duyệt tự động). Trả mã siêu thị.
@@ -472,7 +492,7 @@ func (g *Registry) ListAlerts(ctx context.Context, includeAcked bool) ([]app.Ale
 		FROM alerts a LEFT JOIN devices d ON d.id = a.device_id LEFT JOIN device_periods hp ON hp.id = a.period_id
 		WHERE $1 OR a.acked_at IS NULL
 		ORDER BY a.last_at DESC
-		LIMIT 500`, includeAcked)
+		LIMIT CASE WHEN $1 THEN 500 ELSE 5000 END`, includeAcked) // đang mở: tới 5000 (nhiều máy cùng mất liên lạc)
 	if err != nil {
 		return nil, err
 	}

@@ -143,6 +143,7 @@ func TestNoPrivilegeEscalation(t *testing.T) {
 		{"POST", "/admin/v1/stores/12345", auth.LevelAgentInfo},
 		{"GET", "/admin/v1/devices", auth.LevelView},
 		{"GET", "/admin/v1/alerts", auth.LevelView},
+		{"GET", "/admin/v1/devices/1", auth.LevelView},
 		{"GET", "/admin/v1/devices/1/periods", auth.LevelView},
 		{"GET", "/admin/v1/lan", auth.LevelView},
 		{"GET", "/admin/v1/stores", auth.LevelView},

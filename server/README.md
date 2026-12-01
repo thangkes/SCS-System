@@ -334,6 +334,11 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
 
 ## Trang Máy và khung Server
 
+- **Số máy liệt kê:** `GET /admin/v1/devices?status=…` trả tối đa 50.000 máy mỗi trạng thái (trước 01/12/2026 là 1.000:
+  vượt 1.000 máy thì máy đăng ký sớm nhất biến mất khỏi trang Máy / Sức khỏe, Tổng quan đếm dừng ở 1.000, bấm cảnh báo
+  báo "không tìm thấy"). Chi tiết máy lấy một máy theo mã `GET /admin/v1/devices/{id}` (Chỉ xem, mọi trạng thái). Trang
+  Cảnh báo trả tới 5.000 cảnh báo đang mở. Trang Máy vẫn tải cả danh sách một lần: cần phân trang phía server khi đội máy
+  lên hàng chục nghìn.
 - **Thông tin siêu thị** (trang Máy → bấm mã siêu thị → **Sửa thông tin siêu thị**, cần mức 6): tên siêu thị, tổ chức,
   danh sách IP WAN (IP đầu là IP chính; máy gửi từ bất kỳ IP nào trong danh sách không bị cảnh báo "IP lạ"; tối đa 9),
   quản lý, phó quản lý, trưởng nhóm, phó phòng, ghi chú. Ô tên người và tổ chức gõ tự do, có gợi ý từ giá trị đã nhập ở

@@ -278,6 +278,16 @@ func TestDeviceAPI(t *testing.T) {
 	if code, body := call("GET", "/admin/v1/devices?status=approved", ""); code != 200 || !strings.Contains(body, `"store_wan_ip":"203.0.113.1"`) {
 		t.Fatalf("siêu thị phải nhận IP WAN của máy đầu tiên được duyệt: %s", body)
 	}
+	// Một máy theo mã, mọi trạng thái (máy 1 đã thu hồi vẫn mở được chi tiết).
+	if code, body := call("GET", "/admin/v1/devices/3", ""); code != 200 || !strings.Contains(body, `"store_code":"12345"`) {
+		t.Fatalf("lấy một máy: %d %s", code, body)
+	}
+	if code, body := call("GET", "/admin/v1/devices/1", ""); code != 200 || !strings.Contains(body, `"status":"revoked"`) {
+		t.Fatalf("máy đã thu hồi vẫn lấy được: %d %s", code, body)
+	}
+	if code, _ := call("GET", "/admin/v1/devices/999", ""); code != 404 {
+		t.Fatalf("máy không có phải 404, được %d", code)
+	}
 }
 
 // Cảnh báo: máy mới sinh cảnh báo chờ duyệt (+ hostname sai); viewer xem được, chỉ admin xác nhận được.

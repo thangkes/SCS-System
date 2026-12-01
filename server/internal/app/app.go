@@ -149,7 +149,7 @@ func AdminHandler(d Deps) http.Handler {
 	more := agentInfo
 	dev := deviceAPI{d}
 	mux.Handle("GET /admin/v1/devices", view(http.HandlerFunc(dev.list)))
-	mux.Handle("GET /admin/v1/devices/{id}", view(httpx.NotImplemented("M6")))
+	mux.Handle("GET /admin/v1/devices/{id}", view(http.HandlerFunc(dev.get)))
 	mux.Handle("GET /admin/v1/devices/{id}/periods", view(http.HandlerFunc(dev.timeline)))
 	mux.Handle("POST /admin/v1/periods/{id}/resolve", incidents(nudged(dev.resolve)))
 	mux.Handle("POST /admin/v1/periods/{id}/handling", incidents(nudged(dev.handling)))

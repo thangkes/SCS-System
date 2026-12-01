@@ -86,6 +86,15 @@ func TestRegistryOnPostgres(t *testing.T) {
 	if list, _ := g.ListDevices(ctx, app.DeviceApproved); len(list) != 1 || !list[0].CertExpires.Equal(exp) {
 		t.Fatalf("phải lưu hạn chứng chỉ: %+v", list)
 	}
+	// Một máy theo mã (chi tiết máy khi bấm cảnh báo), không có thì ErrNotFound.
+	if list, _ := g.ListDevices(ctx, app.DeviceApproved); len(list) == 1 {
+		if d, err := g.GetDevice(ctx, list[0].ID); err != nil || d.ID != list[0].ID || d.Hostname != list[0].Hostname {
+			t.Fatalf("GetDevice: %+v %v", d, err)
+		}
+	}
+	if _, err := g.GetDevice(ctx, 987654321); !errors.Is(err, app.ErrNotFound) {
+		t.Fatalf("máy không có phải ErrNotFound: %v", err)
+	}
 
 	// Máy khác xưng cùng vị trí TN1 từ IP lạ: cảnh báo IP; duyệt bị chặn vì trùng.
 	clone, _ := g.Enroll(ctx, enrollReq(t, "12345-TN1-PRI", "198.51.100.5"))

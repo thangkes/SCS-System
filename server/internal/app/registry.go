@@ -23,6 +23,8 @@ type Registry interface {
 	SetCertSerial(ctx context.Context, deviceID int64, serial string, notAfter time.Time) error
 
 	ListDevices(ctx context.Context, status string) ([]Device, error)
+	// GetDevice: một máy theo mã (mọi trạng thái); không có thì ErrNotFound.
+	GetDevice(ctx context.Context, id int64) (Device, error)
 	Approve(ctx context.Context, deviceID int64, by, storeCode string) (Device, error)
 	// ReplaceApprove: duyệt máy chờ newID và thu hồi máy đang hoạt động oldID trùng hostname / vị trí TN (cài lại máy)
 	// trong một transaction; chuyển nhóm thử, cấu hình riêng theo máy; ghi newID thay thế cho oldID.

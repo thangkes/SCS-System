@@ -47,6 +47,29 @@ func (a deviceAPI) list(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "devices": list})
 }
 
+// get: GET /admin/v1/devices/{id} — một máy (mọi trạng thái), cho chi tiết máy khi bấm cảnh báo / dòng thời gian
+// mà không phải tải cả danh sách.
+func (a deviceAPI) get(w http.ResponseWriter, r *http.Request) {
+	if !a.ready(w) {
+		return
+	}
+	id, ok := a.id(w, r)
+	if !ok {
+		return
+	}
+	d, err := a.d.Registry.GetDevice(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		httpx.WriteError(w, http.StatusNotFound, "không có máy này")
+		return
+	}
+	if err != nil {
+		a.d.Log.Error("đọc máy thất bại", "err", err, "device", id)
+		httpx.WriteError(w, http.StatusInternalServerError, "lỗi nội bộ")
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "device": d})
+}
+
 // approve: POST /admin/v1/devices/{id}/approve, body tùy chọn {"store_code": "12345"}
 // (bắt buộc khi hostname sai quy ước, vì không đọc được mã siêu thị từ hostname).
 func (a deviceAPI) approve(w http.ResponseWriter, r *http.Request) {

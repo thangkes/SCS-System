@@ -120,6 +120,20 @@ func (f *fakeRegistry) ListDevices(_ context.Context, status string) ([]Device, 
 	return out, nil
 }
 
+func (f *fakeRegistry) GetDevice(_ context.Context, id int64) (Device, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, d := range f.devices {
+		if d.ID == id {
+			dev := d.Device
+			dev.StoreWANIP = f.stores[d.StoreCode]
+			dev.Rules = f.status[d.ID].Rules
+			return dev, nil
+		}
+	}
+	return Device{}, ErrNotFound
+}
+
 func (f *fakeRegistry) Approve(_ context.Context, id int64, by, store string) (Device, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
