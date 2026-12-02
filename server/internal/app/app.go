@@ -149,6 +149,9 @@ func AdminHandler(d Deps) http.Handler {
 	more := agentInfo
 	dev := deviceAPI{d}
 	mux.Handle("GET /admin/v1/devices", view(http.HandlerFunc(dev.list)))
+	mux.Handle("GET /admin/v1/devices/stores", view(http.HandlerFunc(dev.stores)))   // trang Máy (chia trang ở server)
+	mux.Handle("GET /admin/v1/devices/health", view(http.HandlerFunc(dev.health)))   // trang Sức khỏe máy
+	mux.Handle("GET /admin/v1/devices/summary", view(http.HandlerFunc(dev.summary))) // ô đếm Tổng quan
 	mux.Handle("GET /admin/v1/devices/{id}", view(http.HandlerFunc(dev.get)))
 	mux.Handle("GET /admin/v1/devices/{id}/periods", view(http.HandlerFunc(dev.timeline)))
 	mux.Handle("POST /admin/v1/periods/{id}/resolve", incidents(nudged(dev.resolve)))

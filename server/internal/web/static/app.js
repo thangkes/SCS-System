@@ -17,7 +17,7 @@
   const myLevel = () => (me && Number.isInteger(me.level) ? me.level : LV.view);
   const can = (need) => !!me && myLevel() <= need;
   // Mức 7 (Chỉ xem) chỉ thấy các trang này; trang khác ẩn khỏi menu và server cũng chặn API đọc của chúng.
-  const VIEW_ROUTES = new Set(['', 'may', 'canh-bao', 'suc-khoe', 'thiet-bi-lan']);
+  const VIEW_ROUTES = new Set(['', 'may', 'canh-bao', 'mat-lien-lac', 'suc-khoe', 'thiet-bi-lan']);
   const routeOK = (r) => myLevel() < LV.view || VIEW_ROUTES.has(r);
   const isAdmin = () => can(LV.root); // quản trị gốc
   const canAccounts = () => can(LV.cluster); // trang Tài khoản: gốc (tất cả) và mức 1 (chỉ mức 5–7)
@@ -218,8 +218,12 @@
     }
   }
 
+  // Mất liên lạc tách menu riêng: số trên mục Cảnh báo không tính, mục Mất liên lạc có số riêng.
+  const isOffline = (a) => a.kind === 'offline';
   function setAlertCount(alerts) {
-    $('#nav-alerts').textContent = alerts.length || '';
+    const off = alerts.filter(isOffline).length;
+    $('#nav-alerts').textContent = alerts.length - off || '';
+    $('#nav-offline').textContent = off || '';
   }
 
   async function refreshAlertCount() {
@@ -267,12 +271,13 @@
   }
 
   function notifyAlert(a) {
+    if (isOffline(a)) return; // mất liên lạc: chỉ cập nhật số ở mục Mất liên lạc, không bật thông báo / tiếng
     const st = a.store_code ? storeLabel(a.store_code) : '';
     const host = a.hostname ? `${a.hostname}${st && st !== a.store_code ? ` (${st})` : ''}` : st;
     const title = `${(SEV[a.severity] || SEV.low)[1]} · ${KIND[a.kind] || a.kind}`;
     const body = [host, alertText(a)].filter(Boolean).join(' — ');
     toast(`${title}${body ? `: ${body}` : ''}`);
-    const loud = a.kind === 'offline' || SEV_RANK[a.severity] >= SEV_RANK.high;
+    const loud = SEV_RANK[a.severity] >= SEV_RANK.high;
     if (!notifyOn() || !loud) return;
     beep(a.severity === 'critical');
     if ('Notification' in window && Notification.permission === 'granted') {
@@ -295,7 +300,8 @@
       if ((liveTopic === 'lan' && lanChanged) || (liveTopic === 'health' && healthChanged)) scheduleLive(false);
       return;
     }
-    $('#nav-alerts').textContent = p.open_alerts || '';
+    $('#nav-alerts').textContent = (p.open_alerts - (p.offline || 0)) || '';
+    $('#nav-offline').textContent = p.offline || '';
     setPendingCount(p.pending);
     $('#nav-rules').textContent = p.rules_pending || '';
     const changed = p.changed || [];
@@ -398,7 +404,7 @@
       try { await Notification.requestPermission(); } catch { /* bỏ qua */ }
     }
     const granted = 'Notification' in window && Notification.permission === 'granted';
-    toast(granted ? 'Đã bật thông báo và tiếng báo cho cảnh báo mức cao, nghiêm trọng, mất liên lạc'
+    toast(granted ? 'Đã bật thông báo và tiếng báo cho cảnh báo mức cao, nghiêm trọng (mất liên lạc chỉ hiện số ở mục Mất liên lạc)'
       : 'Đã bật tiếng báo; trình duyệt chưa cho hiện thông báo hệ điều hành (xem quyền của trang)');
   }
 
@@ -409,13 +415,14 @@
     let page = view;
     soft = soft === true; // route() truyền tham số URL: không phải tải lại mềm
     if (!soft) page.innerHTML = '<p class="hint">Đang tải…</p>';
-    let approved, pending, alerts;
+    let sum, alerts, allAlerts;
     try {
-      [approved, pending, alerts] = await Promise.all([
-        getJSON('/admin/v1/devices?status=approved').then((j) => j.devices),
-        getJSON('/admin/v1/devices?status=pending').then((j) => j.devices),
+      // Ô đếm máy do server tính (không tải cả danh sách máy); mất liên lạc có menu riêng, không hiện ở đây.
+      [sum, allAlerts] = await Promise.all([
+        getJSON('/admin/v1/devices/summary'),
         getJSON('/admin/v1/alerts').then((j) => j.alerts),
       ]);
+      alerts = allAlerts.filter((a) => !isOffline(a));
     } catch (err) {
       if (page === view) showLoadError(page, err);
       return;
@@ -423,11 +430,12 @@
     // Bộ rule cần ký: không tải được (kho chưa mở) thì bỏ qua, trang vẫn hiện.
     const [ruleList] = await Promise.all([getJSON('/admin/v1/rules').then((j) => j.entries).catch(() => []), loadStoreCache()]);
     if (page !== view) return;
-    setPendingCount(pending.length);
-    setAlertCount(alerts);
+    setPendingCount(sum.pending);
+    setAlertCount(allAlerts);
     setRuleCount(ruleList);
-    const sig = JSON.stringify([approved.map((d) => [d.id, d.store_code, d.tn]), pending.length,
-      alerts.map((a) => [a.id, a.severity, a.occurrences]), ruleList.map((e) => [e.name, e.version, e.status]),
+    overviewDevices = sum;
+    const sig = JSON.stringify([sum.approved, sum.stores, sum.pending,
+      alerts.map((a) => [a.id, a.severity, a.occurrences, a.handling]), ruleList.map((e) => [e.name, e.version, e.status]),
       Object.values(storeCache).map((x) => [x.code, x.name])]);
     if (soft && sig === softSig.overview) return;
     softSig.overview = sig;
@@ -435,8 +443,6 @@
     const toSign = ruleList.filter((e) => e.status === 'chua-ky' || e.status === 'can-ky-lai');
 
     const serious = alerts.filter((a) => a.severity === 'high' || a.severity === 'critical').length;
-    // Số siêu thị có máy đang hoạt động (máy chưa có mã siêu thị không tính).
-    const stores = [...new Set(approved.map((d) => d.store_code).filter(Boolean))];
 
     page.innerHTML = `
       ${toSign.length ? `<div class="callout rule-notice">
@@ -444,25 +450,30 @@
         ${toSign.slice(0, 5).map((e) => `<span class="mono">${esc(ruleKey(e))}</span>${e.status === 'can-ky-lai' ? ' (cần ký lại)' : ''}`).join(', ')}${toSign.length > 5 ? ', …' : ''}
         <a href="#/rule" class="btn btn-sm">Xem và duyệt</a></div>` : ''}
       <div class="grid-kpi">
-        ${kpi('Máy đang hoạt động', fmtNum(approved.length), `${fmtNum(stores.length)} siêu thị`)}
-        ${kpi('Chờ duyệt', fmtNum(pending.length), 'yêu cầu đăng ký mới', pending.length ? 'is-warn' : '')}
+        ${kpi('Máy đang hoạt động', fmtNum(sum.approved), `${fmtNum(sum.stores)} siêu thị`)}
+        ${kpi('Chờ duyệt', fmtNum(sum.pending), 'yêu cầu đăng ký mới', sum.pending ? 'is-warn' : '')}
         ${kpi('Cảnh báo đang mở', fmtNum(alerts.length), `${fmtNum(serious)} mức cao / nghiêm trọng`, serious ? 'is-bad' : (alerts.length ? 'is-warn' : ''))}
-        ${kpi('Mất liên lạc', fmtNum(alerts.filter((a) => a.kind === 'offline').length), 'máy quá hạn không gửi gì', alerts.some((a) => a.kind === 'offline') ? 'is-warn' : '')}
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-head"><h2>Cảnh báo mới</h2><div class="right"><a href="#/canh-bao" class="btn btn-sm">Xem tất cả</a></div></div>
-          <ul class="list">${alerts.slice(0, 6).map(alertItem).join('') || '<li><div class="grow empty">Không có cảnh báo đang mở.</div></li>'}</ul>
+          <ul class="list" id="ov-alerts">${alerts.slice(0, 6).map(alertItem).join('') || '<li><div class="grow empty">Không có cảnh báo đang mở.</div></li>'}</ul>
         </div>
-        <div class="card srv" id="srv-card">${serverCard(lastStats, approved)}</div>
+        <div class="card srv" id="srv-card">${serverCard(lastStats, sum)}</div>
       </div>`;
-    overviewDevices = approved;
     sizeMeters(page);
-    const reloadOverview = () => pageOverview(true);
-    $$('li[data-dev]', page).forEach((li) => {
-      li.addEventListener('click', () => openDeviceById(li.dataset.dev, reloadOverview));
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter') openDeviceById(li.dataset.dev, reloadOverview); });
+    const reloadOverview = () => { softSig.overview = ''; pageOverview(true); };
+    const ul = $('#ov-alerts', page);
+    ul.addEventListener('click', async (e) => {
+      // Nút xử lý ngay trên khung (không phải mở máy rồi kéo xuống dòng thời gian).
+      if (await alertAction(e.target, reloadOverview)) return;
+      const li = e.target.closest('li[data-dev]');
+      if (li && !e.target.closest('button')) openDeviceById(li.dataset.dev, reloadOverview);
+    });
+    ul.addEventListener('keydown', (e) => {
+      const li = e.target.closest('li[data-dev]');
+      if (e.key === 'Enter' && li && e.target === li) openDeviceById(li.dataset.dev, reloadOverview);
     });
     clearInterval(refreshTimer);
     refreshStats();
@@ -471,7 +482,7 @@
 
   // ---------------------------------------------------------------- khung Server (chỉ xem)
   let lastStats = null;     // số liệu server lần gần nhất (vẽ lại trang không bị trống)
-  let overviewDevices = []; // máy đang hoạt động, để đếm máy gọi về trong 30 phút
+  let overviewDevices = null; // ô đếm máy (GET /admin/v1/devices/summary): máy đang hoạt động, máy gọi về 30 phút
 
   async function refreshStats() {
     const card = $('#srv-card'); if (!card) return;
@@ -525,7 +536,7 @@
     return `<div class="srv-stat"><span class="label">${esc(label)}</span><span class="value">${esc(value)}</span>${note ? `<span class="note">${esc(note)}</span>` : ''}</div>`;
   }
 
-  function serverCard(j, devices) {
+  function serverCard(j, sum) {
     const head = (sub) => `<div class="card-head"><h2>Server</h2><span class="sub">${sub}</span>${routeOK('bao-cao') ? '<div class="right"><a href="#/bao-cao" class="btn btn-sm">Báo cáo</a></div>' : ''}</div>`;
     if (!j) return `${head('Đang tải…')}<p class="hint srv-pad">Đang lấy số liệu…</p>`;
     if (j.error) return `${head('Chỉ xem')}<p class="hint srv-pad">Không lấy được số liệu server: ${esc(j.error)}</p>`;
@@ -533,7 +544,7 @@
     const memUsed = h.mem_total ? h.mem_total - h.mem_avail : -1;
     const diskUsed = h.disk_total ? h.disk_total - h.disk_free : -1;
     const now = Date.now();
-    const recent = (devices || []).filter((d) => d.last_seen && now - new Date(d.last_seen).getTime() < 30 * 60000).length;
+    const recent = (sum && sum.recent) || 0;
     const since = n.today_since ? new Date(n.today_since) : null;
     const todayLbl = since && (since.getHours() || since.getMinutes()) ? `từ ${since.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'hôm nay';
     const ifaces = (n.ifaces || []).map((i) => `
@@ -563,7 +574,7 @@
           <div class="srv-grid">
             ${stat('Heartbeat / phút', c.ingest_here ? perMin(c.heartbeats_min) : '—')}
             ${stat('Sự kiện log / phút', c.ingest_here ? perMin(c.log_events_min) : '—')}
-            ${stat('Máy gọi về 30 phút', `${fmtNum(recent)} / ${fmtNum((devices || []).length)}`)}
+            ${stat('Máy gọi về 30 phút', `${fmtNum(recent)} / ${fmtNum((sum && sum.approved) || 0)}`)}
             ${stat('RAM scs-server', fmtBytes(c.rss || -1))}
             ${stat('Dung lượng DB', j.db_size >= 0 ? fmtBytes(j.db_size) : '—')}
             ${stat('scs-server chạy', fmtUptime((now - new Date(c.started).getTime()) / 1000))}
@@ -579,7 +590,45 @@
 
   function alertItem(a) {
     const click = a.device_id ? ` class="clickable" data-dev="${esc(a.device_id)}" tabindex="0" title="Bấm để xem tình trạng máy"` : '';
-    return `<li${click}>${pill(SEV[a.severity] || SEV.low)}<div class="grow"><div class="title">${esc(KIND[a.kind] || a.kind)} · <span class="mono">${esc(a.hostname || (a.store_code ? storeLabel(a.store_code) : '—'))}</span>${a.hostname && storeCache[a.store_code]?.name ? `<span class="store-tag">${esc(storeLabel(a.store_code))}</span>` : ''}</div><div class="reasons">${reasonsHTML(a, 2)}</div></div><span class="time">${esc(ago(new Date(a.last_at)))}</span></li>`;
+    return `<li${click}>${pill(SEV[a.severity] || SEV.low)}<div class="grow"><div class="title">${esc(KIND[a.kind] || a.kind)} ${handlingPill(a)} · <span class="mono">${esc(a.hostname || (a.store_code ? storeLabel(a.store_code) : '—'))}</span>${a.hostname && storeCache[a.store_code]?.name ? `<span class="store-tag">${esc(storeLabel(a.store_code))}</span>` : ''}</div><div class="reasons">${reasonsHTML(a, 2)}</div>
+      <div class="item-actions">${alertButtons(a)}</div></div><span class="time">${esc(ago(new Date(a.last_at)))}</span></li>`;
+  }
+
+  // alertButtons: nút xử lý một cảnh báo (dùng chung trang Cảnh báo, Mất liên lạc và khung Cảnh báo mới).
+  // Sự cố từ log có giai đoạn: "Xử lý…" (chọn trạng thái) + "Xác nhận sự cố" (đóng nhanh, không hỏi lại).
+  function alertButtons(a) {
+    if (a.acked_at) return `<span class="sub">${a.kind === 'event' ? 'Đã đóng' : 'Đã xác nhận'} · ${esc(a.acked_by)}</span>`;
+    if (a.kind === 'event' && a.period_id) {
+      return `<button type="button" class="btn btn-sm btn-primary" data-handle="${a.period_id}" data-cur="${esc(a.handling || '')}"${adminOnly(LV.incidents)}>Xử lý…</button>
+        <button type="button" class="btn btn-sm" data-confirm-inc="${a.period_id}"${adminOnly(LV.incidents)}>Xác nhận sự cố</button>`;
+    }
+    return `<button type="button" class="btn btn-sm${a.kind === 'event' ? ' btn-primary' : ''}" data-ack="${a.id}" data-kind="${esc(a.kind)}"${adminOnly(LV.incidents)}>${a.kind === 'event' ? 'Đã xử lý' : 'Xác nhận'}</button>`;
+  }
+
+  // alertAction: bấm một nút của alertButtons (true = đã xử lý cú bấm). Xác nhận nhanh không hỏi lại.
+  async function alertAction(target, reload) {
+    const hb = target.closest('[data-handle], [data-confirm-inc]');
+    if (hb) {
+      if (hb.disabled) return true;
+      hb.disabled = true;
+      const done = hb.dataset.handle ? await handleIncident(hb.dataset.handle, hb.dataset.cur) : await confirmIncident(hb.dataset.confirmInc);
+      if (done) reload(); else hb.disabled = false;
+      return true;
+    }
+    const b = target.closest('[data-ack]');
+    if (!b) return false;
+    if (b.disabled) return true;
+    b.disabled = true;
+    try {
+      await postJSON(`/admin/v1/alerts/${b.dataset.ack}/ack`);
+      toast(b.dataset.kind === 'event' ? 'Đã đóng sự cố' : 'Đã xác nhận cảnh báo');
+      refreshAlertCount();
+      reload();
+    } catch (err) {
+      b.disabled = false;
+      toast(`Không xác nhận được: ${err.message}`);
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- trang: Báo cáo server
@@ -988,12 +1037,9 @@
     setTitle('Máy');
     const page = view;
     const state = { q: params.get('q') || '', status: params.get('status') || 'approved', page: 0, list: [],
-      alerts: [], pending: [], stores: {}, open: new Set(),
+      resp: null, stores: {}, open: new Set(),
       fCode: params.get('store') || '', fMgr: params.get('manager') || '', fLead: params.get('leader') || '',
       mine: params.get('mine') === '1' };
-    // Bỏ dấu tiếng Việt + chữ thường: gõ "nguyen van a" vẫn khớp "Nguyễn Văn A".
-    const fold = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
-    const PAGE = 20; // siêu thị mỗi trang
 
     page.innerHTML = `
       <div class="card">
@@ -1025,24 +1071,6 @@
       </div>`;
     $('#dev-status').value = state.status;
 
-    // storeMatch: siêu thị qua bộ lọc mã kho (nhiều mã, cách nhau dấu phẩy / khoảng trắng, khớp đầu mã), quản lý, trưởng nhóm
-    // (khớp một phần, không phân biệt dấu). Lọc quản lý / trưởng nhóm thì máy chưa có thông tin siêu thị bị ẩn.
-    const storeMatch = (code, info) => {
-      const codes = state.fCode.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
-      if (codes.length && !codes.some((c) => code.startsWith(c))) return false;
-      // Gõ đúng mã user (chỉ chữ số) thì so khớp chính xác mã trong "mã - Tên"; gõ chữ thì khớp một phần tên.
-      const person = (field, want) => {
-        if (!want) return true;
-        if (!info) return false;
-        if (/^\d+$/.test(want)) { const p = personCode(info[field]); return !!p && p.code === want; }
-        return fold(info[field]).includes(want);
-      };
-      if (!person('manager', fold(state.fMgr)) || !person('leader', fold(state.fLead))) return false;
-      if (state.mine && me && me.account) {
-        if (!info || !STORE_PEOPLE.some(([f]) => { const p = personCode(info[f]); return p && p.code === me.account; })) return false;
-      }
-      return true;
-    };
     // Gợi ý cho ô lọc: lấy từ thông tin siêu thị đã nạp, người phụ trách nhiều siêu thị xếp trước. Gợi ý người chỉ có
     // giá trị "mã - Tên", không kèm nhãn: Firefox chỉ hiện nhãn của <option> (nhãn "N siêu thị" che mất tên người).
     const fillFilterLists = () => {
@@ -1067,61 +1095,24 @@
         <td>${healthCell(d)}</td>
       </tr>`;
 
+    // Server lọc, gom theo siêu thị, tô màu và chia trang (GET /admin/v1/devices/stores); trình duyệt chỉ nhận một trang.
     const render = () => {
+      const r = state.resp;
+      if (!r) return;
       const colored = state.status === 'approved';
-      const byDev = {}, byStore = {};
-      if (colored) {
-        state.alerts.forEach((a) => {
-          const l = alertLevel(a);
-          if (a.device_id) byDev[a.device_id] = worst(byDev[a.device_id] || 'ok', l);
-          else if (a.store_code && a.kind !== 'enroll_request') byStore[a.store_code] = worst(byStore[a.store_code] || 'ok', l);
-        });
-      }
-      const pendingBy = {};
-      if (colored) state.pending.forEach((d) => { const k = d.store_code || ''; pendingBy[k] = (pendingBy[k] || 0) + 1; });
-
       const q = state.q.trim().toLowerCase();
-      const hit = (d) => [d.hostname, d.store_code, d.last_ip, d.enroll_ip, d.key_id, d.rules && d.rules.name && `${d.rules.name}@${d.rules.version}`]
-        .some((v) => (v || '').toLowerCase().includes(q));
-      const groups = {};
-      state.list.forEach((d) => {
-        if (state.sick && !(healthOf(d) && healthOf(d).level !== 'ok')) return;
-        const k = d.store_code || '';
-        (groups[k] ||= { code: k, devs: [] }).devs.push(d);
-      });
-      let list = Object.values(groups).map((g) => {
-        g.devs.sort((x, y) => (x.tn || 99) - (y.tn || 99) || x.hostname.localeCompare(y.hostname));
-        g.lv = g.devs.map((d) => (colored ? byDev[d.id] || 'ok' : 'none'));
-        g.level = !colored ? 'none' : g.lv.reduce(worst, byStore[g.code] || 'ok');
-        g.pending = pendingBy[g.code] || 0;
-        if (g.pending) g.level = worst(g.level, 'warn');
-        g.bad = g.lv.filter((l) => l === 'bad').length;
-        g.warn = g.lv.filter((l) => l === 'warn').length;
-        g.last = g.devs.reduce((m, d) => (d.last_seen && d.last_seen > m ? d.last_seen : m), '');
-        g.info = state.stores[g.code] || null;
-        const infoHit = g.info && [g.info.name, g.info.organization, g.info.manager, g.info.deputy, g.info.leader,
-          g.info.deputy_department, ...(g.info.ips || [])].some((v) => (v || '').toLowerCase().includes(q));
-        g.show = !q || g.code.toLowerCase().includes(q) || infoHit ? g.devs : g.devs.filter(hit);
-        if (!storeMatch(g.code, g.info)) g.show = [];
-        return g;
-      }).filter((g) => g.show.length);
-      // Đỏ trước, rồi vàng, rồi xanh; cùng màu thì theo mã, máy chưa có mã siêu thị xếp cuối.
-      list.sort((x, y) => (RANK[y.level] ?? 0) - (RANK[x.level] ?? 0) || (!x.code - !y.code) || x.code.localeCompare(y.code));
-
-      const nDev = list.reduce((n, g) => n + g.show.length, 0);
-      const pages = Math.max(1, Math.ceil(list.length / PAGE));
-      state.page = Math.min(state.page, pages - 1);
-      const slice = list.slice(state.page * PAGE, state.page * PAGE + PAGE);
-      const cnt = colored ? { bad: list.filter((g) => g.level === 'bad').length, warn: list.filter((g) => g.level === 'warn').length } : null;
-      $('#dev-count').textContent = `${fmtNum(list.length)} siêu thị · ${fmtNum(nDev)} máy` +
-        (cnt && (cnt.bad || cnt.warn) ? ` · ${fmtNum(cnt.bad)} cần xử lý, ${fmtNum(cnt.warn)} đang chờ` : '');
-      $('#dev-range').textContent = list.length > PAGE ? `Trang ${state.page + 1} / ${pages}` : '';
-      $('#dev-prev').disabled = state.page === 0;
-      $('#dev-next').disabled = state.page >= pages - 1;
-      const exact = q && list.length === 1;
-      $('#dev-groups').innerHTML = slice.map((g) => {
+      state.page = r.page;
+      $('#dev-count').textContent = `${fmtNum(r.stores)} siêu thị · ${fmtNum(r.devices)} máy` +
+        (colored && (r.bad || r.warn) ? ` · ${fmtNum(r.bad)} cần xử lý, ${fmtNum(r.warn)} đang chờ` : '');
+      $('#dev-range').textContent = r.pages > 1 ? `Trang ${r.page + 1} / ${r.pages}` : '';
+      $('#dev-prev').disabled = r.page === 0;
+      $('#dev-next').disabled = r.page >= r.pages - 1;
+      const exact = q && r.stores === 1;
+      $('#dev-groups').innerHTML = r.groups.map((g) => {
+        const shown = new Set(g.shown);
+        const show = g.devices.filter((d) => shown.has(d.id));
         const open = state.open.has(g.code) || exact || (q && !g.code.toLowerCase().includes(q));
-        const pos = g.devs.map((d) => (d.tn ? `TN${d.tn}` : '')).filter(Boolean).join(' · ');
+        const pos = g.devices.map((d) => (d.tn ? `TN${d.tn}` : '')).filter(Boolean).join(' · ');
         const badges = [
           g.bad ? `<span class="pill pill-bad no-dot">${fmtNum(g.bad)} cần xử lý</span>` : '',
           g.warn ? `<span class="pill pill-warn no-dot">${fmtNum(g.warn)} đang chờ</span>` : '',
@@ -1131,58 +1122,82 @@
           <button type="button" class="store-head" data-store="${esc(g.code)}" aria-expanded="${open}">
             <span class="chev" aria-hidden="true"></span>
             <span class="store-code"><span class="mono">${esc(g.code || 'Chưa có mã siêu thị')}</span>${g.info && g.info.name ? ` - ${esc(g.info.name)}` : ''}</span>
-            <span class="store-meta">${fmtNum(g.devs.length)} máy${pos ? ` · ${esc(pos)}` : ''}${g.info && g.info.manager ? ` · QL: ${esc(g.info.manager)}` : ''}${g.info && g.info.leader ? ` · Trưởng nhóm: ${esc(g.info.leader)}` : ''}</span>
+            <span class="store-meta">${fmtNum(g.devices.length)} máy${pos ? ` · ${esc(pos)}` : ''}${g.info && g.info.manager ? ` · QL: ${esc(g.info.manager)}` : ''}${g.info && g.info.leader ? ` · Trưởng nhóm: ${esc(g.info.leader)}` : ''}</span>
             <span class="store-badges">${badges}${g.level !== 'none' && !badges ? `<span class="pill pill-ok no-dot">OK</span>` : ''}</span>
             <span class="store-last hide-sm">${g.last ? esc(ago(new Date(g.last))) : '—'}</span>
           </button>
           ${open ? `${g.code ? storeSummary(g.code, g.info) : ''}<div class="table-wrap"><table class="store-devs">
             <thead><tr><th>Máy</th><th>Vị trí</th><th>Liên lạc lần cuối</th><th class="hide-sm">IP</th><th class="hide-sm">Agent</th><th class="hide-sm">Bộ rule</th><th>Sức khỏe</th></tr></thead>
-            <tbody>${g.show.map((d) => devRow(d, g.lv[g.devs.indexOf(d)])).join('')}</tbody></table></div>` : ''}
+            <tbody>${show.map((d) => devRow(d, g.levels[g.devices.indexOf(d)])).join('')}</tbody></table></div>` : ''}
         </div>`;
-      }).join('') || `<p class="empty">${state.list.length ? 'Không có máy nào khớp tìm kiếm.' : 'Không có máy nào.'}</p>`;
+      }).join('') || `<p class="empty">${r.total ? 'Không có máy nào khớp tìm kiếm.' : 'Không có máy nào.'}</p>`;
     };
 
+    const query = () => {
+      const u = new URLSearchParams({ status: state.status, page: String(state.page) });
+      if (state.q.trim()) u.set('q', state.q.trim());
+      if (state.sick) u.set('sick', '1');
+      if (state.fCode.trim()) u.set('store', state.fCode.trim());
+      if (state.fMgr.trim()) u.set('manager', state.fMgr.trim());
+      if (state.fLead.trim()) u.set('leader', state.fLead.trim());
+      if (state.mine) u.set('mine', '1');
+      return u.toString();
+    };
+    let seq = 0; // chỉ vẽ kết quả của lần tải mới nhất (gõ nhanh không bị kết quả cũ đè)
+    let storesAt = 0;
     const load = async () => {
+      const my = ++seq;
       try {
-        const approved = state.status === 'approved';
-        const [list, alerts, pending, stores] = await Promise.all([
-          getJSON(`/admin/v1/devices?status=${encodeURIComponent(state.status)}`).then((j) => j.devices),
-          approved ? getJSON('/admin/v1/alerts').then((j) => j.alerts) : [],
-          approved ? getJSON('/admin/v1/devices?status=pending').then((j) => j.devices) : [],
-          getJSON('/admin/v1/stores').then((j) => j.stores).catch(() => []),
+        // Thông tin siêu thị (gợi ý ô lọc, tên siêu thị) đổi hiếm: tải lại tối đa mỗi phút.
+        const needStores = Date.now() - storesAt > 60000;
+        const [resp, stores] = await Promise.all([
+          getJSON(`/admin/v1/devices/stores?${query()}`),
+          needStores ? getJSON('/admin/v1/stores').then((j) => j.stores).catch(() => null) : null,
         ]);
-        const sig = state.status + JSON.stringify([list, alerts.map((a) => [a.id, a.device_id, a.severity, a.kind]), pending.map((d) => d.id), stores]);
+        if (my !== seq) return;
+        if (stores) {
+          storesAt = Date.now();
+          const byCode = {};
+          stores.forEach((x) => { byCode[x.code] = x; });
+          storeCache = byCode;
+          state.stores = byCode;
+          fillFilterLists();
+        }
+        const sig = query() + JSON.stringify(resp);
         if (sig === state.sig) return; // không đổi: không vẽ lại
-        const byCode = {};
-        stores.forEach((x) => { byCode[x.code] = x; });
-        storeCache = byCode;
-        Object.assign(state, { sig, list, alerts, pending, stores: byCode });
-        fillFilterLists();
+        Object.assign(state, { sig, resp, list: resp.groups.flatMap((g) => g.devices) });
       } catch (err) {
-        if (page === view) showLoadError(page, err);
+        if (page === view && my === seq) showLoadError(page, err);
         return;
       }
       if (page === view) render();
     };
+    // Gõ tìm / lọc: chờ ngừng gõ 250 ms rồi mới hỏi server.
+    let typing = null;
+    const reload = (resetPage) => {
+      if (resetPage) state.page = 0;
+      clearTimeout(typing);
+      typing = setTimeout(load, 250);
+    };
 
-    $('#dev-import').addEventListener('click', () => importStores(() => { state.sig = ''; load(); }));
-    $('#dev-q').addEventListener('input', (e) => { state.q = e.target.value; state.page = 0; render(); });
-    $('#dev-sick').addEventListener('change', (e) => { state.sick = e.target.checked; state.page = 0; render(); });
-    // Bộ lọc mã kho / quản lý / trưởng nhóm: lọc tức thời theo dữ liệu siêu thị đã nạp (không tải lại).
+    $('#dev-import').addEventListener('click', () => importStores(() => { state.sig = ''; storesAt = 0; load(); }));
+    $('#dev-q').addEventListener('input', (e) => { state.q = e.target.value; reload(true); });
+    $('#dev-sick').addEventListener('change', (e) => { state.sick = e.target.checked; reload(true); });
+    // Bộ lọc mã kho / quản lý / trưởng nhóm: server lọc theo thông tin siêu thị đã nạp.
     const onFilter = () => {
       state.fCode = $('#f-code').value; state.fMgr = $('#f-mgr').value; state.fLead = $('#f-lead').value;
-      state.page = 0; render();
+      reload(true);
     };
     ['#f-code', '#f-mgr', '#f-lead'].forEach((id) => $(id).addEventListener('input', onFilter));
-    if ($('#f-mine')) $('#f-mine').addEventListener('change', (e) => { state.mine = e.target.checked; state.page = 0; render(); });
+    if ($('#f-mine')) $('#f-mine').addEventListener('change', (e) => { state.mine = e.target.checked; reload(true); });
     $('#f-clear').addEventListener('click', () => {
       ['#f-code', '#f-mgr', '#f-lead'].forEach((id) => { $(id).value = ''; });
       if ($('#f-mine')) { $('#f-mine').checked = false; state.mine = false; }
       onFilter();
     });
     $('#dev-status').addEventListener('change', (e) => { state.status = e.target.value; state.page = 0; state.open.clear(); load(); });
-    $('#dev-prev').addEventListener('click', () => { state.page--; render(); });
-    $('#dev-next').addEventListener('click', () => { state.page++; render(); });
+    $('#dev-prev').addEventListener('click', () => { state.page--; load(); });
+    $('#dev-next').addEventListener('click', () => { state.page++; load(); });
     $('#dev-groups').addEventListener('click', (e) => {
       const edit = e.target.closest('[data-store-edit]');
       if (edit) { editStore(edit.dataset.storeEdit, state.stores, () => { state.sig = ''; load(); }); return; }
@@ -1248,49 +1263,31 @@
       </div>`;
     $('#hl-level').value = state.level;
 
+    // Server lọc, đếm và chia trang (GET /admin/v1/devices/health); trình duyệt chỉ nhận một trang.
     const render = () => {
-      const all = state.list;
-      const cnt = { ok: 0, note: 0, none: 0 };
-      const kinds = {};
-      all.forEach((d) => {
-        const h = healthOf(d);
-        cnt[h ? h.level : 'none']++;
-        if (h) new Set((h.issues || []).map((i) => healthKind(i.code))).forEach((k) => { kinds[k] = (kinds[k] || 0) + 1; });
-      });
+      const r = state.resp;
+      if (!r) return;
+      const c = r.counts;
+      state.page = r.page;
       $('#hl-kpi').innerHTML = `
-        ${kpi('Có ghi nhận', fmtNum(cnt.note), 'máy có điểm cần xem (tham khảo)')}
-        ${kpi('Không có ghi nhận', fmtNum(cnt.ok), 'máy đã gửi trạng thái')}
-        ${kpi('Chưa gửi', fmtNum(cnt.none), 'agent bản cũ / chưa có heartbeat')}`;
-      const smartCnt = {};
-      all.forEach((d) => { const s = smartOf(d) || 'none'; smartCnt[s] = (smartCnt[s] || 0) + 1; });
+        ${kpi('Có ghi nhận', fmtNum(c.level.note || 0), 'máy có điểm cần xem (tham khảo)')}
+        ${kpi('Không có ghi nhận', fmtNum(c.level.ok || 0), 'máy đã gửi trạng thái')}
+        ${kpi('Chưa gửi', fmtNum(c.level.none || 0), 'agent bản cũ / chưa có heartbeat')}`;
+      const smartCnt = c.smart || {};
       const smartKeys = [...Object.keys(SMART_STATE), 'none'].filter((k) => smartCnt[k]);
       $('#hl-smart').innerHTML = `<button type="button" class="chip${state.smart ? '' : ' active'}" data-smart="">Tất cả</button>` +
         smartKeys.map((k) => `<button type="button" class="chip${state.smart === k ? ' active' : ''}" data-smart="${esc(k)}"
           title="${esc(k === 'none' ? 'agent chưa gửi trạng thái máy / server bản cũ chưa tính' : SMART_STATE[k][2])}">${esc(k === 'none' ? 'Chưa rõ' : SMART_STATE[k][1])} · ${fmtNum(smartCnt[k])}</button>`).join('');
-      const kindList = Object.entries(kinds).sort((a, b) => b[1] - a[1]);
+      const kindList = Object.entries(c.kinds || {}).sort((a, b) => b[1] - a[1]);
       $('#hl-kinds').innerHTML = kindList.length
         ? `<button type="button" class="chip${state.kind ? '' : ' active'}" data-kind="">Tất cả</button>` +
           kindList.map(([k, n]) => `<button type="button" class="chip${state.kind === k ? ' active' : ''}" data-kind="${esc(k)}">${esc(HEALTH_KINDS[k] || k)} · ${fmtNum(n)}</button>`).join('')
         : '<p class="hint">Không máy nào có ghi nhận.</p>';
-
-      const q = state.q.trim().toLowerCase();
-      const rows = all.filter((d) => {
-        const h = healthOf(d);
-        const lv = h ? h.level : 'none';
-        if (state.level !== 'all' && lv !== state.level) return false;
-        if (state.kind && !(h && (h.issues || []).some((i) => healthKind(i.code) === state.kind))) return false;
-        if (state.smart && (smartOf(d) || 'none') !== state.smart) return false;
-        if (!q) return true;
-        return [d.hostname, d.store_code, storeLabel(d.store_code || ''), ...((h && h.issues) || []).map((i) => i.text)]
-          .some((v) => (v || '').toLowerCase().includes(q));
-      }).sort((a, b) => ((healthOf(b) || {}).issues || []).length - ((healthOf(a) || {}).issues || []).length || a.hostname.localeCompare(b.hostname));
-      const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-      state.page = Math.min(state.page, pages - 1);
-      $('#hl-count').textContent = `${fmtNum(rows.length)} / ${fmtNum(all.length)} máy`;
-      $('#hl-range').textContent = rows.length > PAGE ? `Trang ${state.page + 1} / ${pages}` : '';
-      $('#hl-prev').disabled = state.page === 0;
-      $('#hl-next').disabled = state.page >= pages - 1;
-      $('#hl-rows').innerHTML = rows.slice(state.page * PAGE, state.page * PAGE + PAGE).map((d) => {
+      $('#hl-count').textContent = `${fmtNum(r.matched)} / ${fmtNum(r.total)} máy`;
+      $('#hl-range').textContent = r.pages > 1 ? `Trang ${r.page + 1} / ${r.pages}` : '';
+      $('#hl-prev').disabled = r.page === 0;
+      $('#hl-next').disabled = r.page >= r.pages - 1;
+      $('#hl-rows').innerHTML = r.devices.map((d) => {
         const h = healthOf(d);
         const issues = (h && h.issues) || [];
         return `<tr class="clickable" data-id="${d.id}">
@@ -1301,37 +1298,48 @@
           <td>${smartCell(d)}</td>
           <td class="hide-sm">${d.last_seen ? esc(ago(new Date(d.last_seen))) : '—'}</td>
           <td class="hide-sm mono">${esc(d.agent_version || '—')}</td></tr>`;
-      }).join('') || `<tr><td colspan="6" class="empty">${all.length ? 'Không có máy nào khớp bộ lọc.' : 'Không có máy nào.'}</td></tr>`;
+      }).join('') || `<tr><td colspan="6" class="empty">${r.total ? 'Không có máy nào khớp bộ lọc.' : 'Không có máy nào.'}</td></tr>`;
     };
 
+    const query = () => {
+      const u = new URLSearchParams({ level: state.level, page: String(state.page), size: String(PAGE) });
+      if (state.kind) u.set('kind', state.kind);
+      if (state.smart) u.set('smart', state.smart);
+      if (state.q.trim()) u.set('q', state.q.trim());
+      return u.toString();
+    };
+    let seq = 0;
     const load = async () => {
+      const my = ++seq;
       try {
-        const [list] = await Promise.all([getJSON('/admin/v1/devices?status=approved').then((j) => j.devices), loadStoreCache()]);
-        const sig = JSON.stringify(list.map((d) => [d.id, d.last_seen && d.health, d.health]));
+        const [resp] = await Promise.all([getJSON(`/admin/v1/devices/health?${query()}`), loadStoreCache()]);
+        if (my !== seq) return;
+        const sig = query() + JSON.stringify(resp);
         if (sig === state.sig) return;
-        Object.assign(state, { sig, list });
+        Object.assign(state, { sig, resp, list: resp.devices });
       } catch (err) {
-        if (page === view) showLoadError(page, err);
+        if (page === view && my === seq) showLoadError(page, err);
         return;
       }
       if (page === view) render();
     };
-    $('#hl-q').addEventListener('input', (e) => { state.q = e.target.value; state.page = 0; render(); });
-    $('#hl-level').addEventListener('change', (e) => { state.level = e.target.value; state.page = 0; render(); });
+    let typing = null;
+    $('#hl-q').addEventListener('input', (e) => { state.q = e.target.value; state.page = 0; clearTimeout(typing); typing = setTimeout(load, 250); });
+    $('#hl-level').addEventListener('change', (e) => { state.level = e.target.value; state.page = 0; load(); });
     $('#hl-kinds').addEventListener('click', (e) => {
       const b = e.target.closest('[data-kind]'); if (!b) return;
       state.kind = b.dataset.kind;
       if (state.kind && (state.level === 'ok' || state.level === 'none')) { state.level = 'note'; $('#hl-level').value = 'note'; }
-      state.page = 0; render();
+      state.page = 0; load();
     });
     $('#hl-smart').addEventListener('click', (e) => {
       const b = e.target.closest('[data-smart]'); if (!b) return;
       state.smart = b.dataset.smart;
       if (state.smart) { state.level = 'all'; $('#hl-level').value = 'all'; state.kind = ''; }
-      state.page = 0; render();
+      state.page = 0; load();
     });
-    $('#hl-prev').addEventListener('click', () => { state.page--; render(); });
-    $('#hl-next').addEventListener('click', () => { state.page++; render(); });
+    $('#hl-prev').addEventListener('click', () => { state.page--; load(); });
+    $('#hl-next').addEventListener('click', () => { state.page++; load(); });
     $('#hl-rows').addEventListener('click', (e) => {
       const tr = e.target.closest('tr[data-id]');
       if (tr) showDevice(state.list.find((d) => String(d.id) === tr.dataset.id), load);
@@ -1889,9 +1897,8 @@
     }
   }
   // confirmIncident: "Xác nhận sự cố" — đóng nhanh một sự cố một lần (một bước xác nhận, không cần ghi chú).
+  // Bấm là đóng luôn, không hỏi lại (sự cố quay lại thì mở cảnh báo mới).
   async function confirmIncident(periodId) {
-    if (!(await confirmBox('Xác nhận sự cố?', '<p>Đóng nhanh sự cố này (sự cố một lần, không cần xử lý thêm). Sự cố quay lại thì mở cảnh báo mới.</p>',
-      'Xác nhận sự cố'))) return false;
     try {
       await postJSON(`/admin/v1/periods/${periodId}/resolve`, { resolution: 'confirmed' });
       toast('Đã xác nhận sự cố');
@@ -2107,14 +2114,20 @@
   }
 
   // ---------------------------------------------------------------- trang: Cảnh báo
-  async function pageAlerts() {
-    setTitle('Cảnh báo');
+  // Mất liên lạc: trang riêng (không lẫn vào Cảnh báo, không hiện ở Tổng quan); vẫn tính là sự cố trong Báo cáo sự cố.
+  const pageOffline = () => pageAlerts('offline');
+
+  async function pageAlerts(mode) {
+    const offline = mode === 'offline';
+    setTitle(offline ? 'Mất liên lạc' : 'Cảnh báo');
     const page = view;
     const state = { sev: '', handling: '', all: false, list: [], page: 0, policy: { autoclose_min: 1440, offline_min: 15 } };
     const AL_PAGE = 30;
     page.innerHTML = `
+      ${offline ? `<div class="callout callout-info">Máy quá hạn không gửi gì. Tự đóng khi máy gửi lại; vẫn tính là sự cố trong
+        <a href="#/bao-cao-su-co">Báo cáo sự cố</a>. Mất liên lạc không bật thông báo / tiếng báo, chỉ hiện số ở mục này.</div>` : ''}
       <div class="card">
-        <div class="toolbar">
+        <div class="toolbar"${offline ? ' hidden' : ''}>
           <div class="chips" id="sev-chips">
             <button class="chip active" data-sev="">Tất cả</button>
             ${Object.entries(SEV).map(([k, [, l]]) => `<button class="chip" data-sev="${k}">${esc(l)}</button>`).join('')}
@@ -2126,6 +2139,7 @@
           <label class="check"><input type="checkbox" id="al-all"> Hiện cả cảnh báo đã xác nhận</label>
           <span class="count" id="al-count"></span>
         </div>
+        ${offline ? '<div class="toolbar"><label class="check"><input type="checkbox" id="al-all-off"> Hiện cả lần đã đóng</label><span class="count" id="al-count-off"></span></div>' : ''}
         <div class="table-wrap"><table>
           <thead><tr><th>Mức</th><th>Máy</th><th>Lý do</th><th class="num hide-sm">Số lần</th><th>Lần cuối</th><th></th></tr></thead>
           <tbody id="al-rows"><tr><td colspan="6" class="empty">Đang tải…</td></tr></tbody></table></div>
@@ -2134,12 +2148,13 @@
       </div>`;
 
     const render = () => {
-      const all = state.list.filter((a) => (!state.sev || a.severity === state.sev) &&
+      const all = state.list.filter((a) => isOffline(a) === offline && (!state.sev || a.severity === state.sev) &&
         (!state.handling || (state.handling === 'none' ? !a.handling : a.handling === state.handling)));
       const pages = Math.max(1, Math.ceil(all.length / AL_PAGE));
       state.page = Math.min(state.page, pages - 1);
       const rows = all.slice(state.page * AL_PAGE, state.page * AL_PAGE + AL_PAGE);
-      $('#al-count').textContent = `${fmtNum(all.length)} cảnh báo${state.all ? '' : ' đang mở'}`;
+      $(offline ? '#al-count-off' : '#al-count').textContent = offline ? `${fmtNum(all.length)} máy${state.all ? '' : ' đang mất liên lạc'}`
+        : `${fmtNum(all.length)} cảnh báo${state.all ? '' : ' đang mở'}`;
       $('#al-range').textContent = all.length > AL_PAGE ? `Trang ${state.page + 1} / ${pages}` : '';
       $('#al-prev').disabled = state.page === 0;
       $('#al-next').disabled = state.page >= pages - 1;
@@ -2147,17 +2162,14 @@
         <tr${a.device_id ? ` class="clickable" data-dev="${esc(a.device_id)}" title="Bấm để xem tình trạng máy"` : ''}>
           <td>${pill(SEV[a.severity] || SEV.low)}</td>
           <td><span class="strong mono">${esc(a.hostname || '—')}</span>${a.store_code ? `<span class="sub">Siêu thị ${esc(storeLabel(a.store_code))}</span>` : ''}</td>
-          <td class="reasons-cell"><div class="reason-kind">${esc(KIND[a.kind] || a.kind)} ${a.acked_at ? '' : handlingPill(a)}</div>${!a.acked_at && a.handling_note ? `<div class="sub">${esc(a.handling_note)}</div>` : ''}${reasonsHTML(a, 3)}</td>
+          <td class="reasons-cell"><div class="reason-kind">${esc(KIND[a.kind] || a.kind)} ${a.acked_at ? '' : handlingPill(a)}</div>${!a.acked_at && a.handling_note ? `<div class="sub">${esc(a.handling_note)}</div>` : ''}${offline
+            ? `<div class="reason-line">Từ ${esc(fmtFull(a.created_at))} (${esc(ago(new Date(a.created_at)))})${a.acked_at ? '' : `, quá ${esc(fmtDur(state.policy.offline_min * 60000))} không gửi gì`}</div>`
+            : reasonsHTML(a, 3)}</td>
           <td class="num hide-sm">${a.occurrences}</td>
           <td>${esc(ago(new Date(a.last_at)))}</td>
-          <td>${a.acked_at
-            ? `<span class="sub">${a.kind === 'event' ? 'Đã đóng' : 'Đã xác nhận'} · ${esc(a.acked_by)}</span>`
-            : a.kind === 'event' && a.period_id
-              ? `<button class="btn btn-sm btn-primary" data-handle="${a.period_id}" data-cur="${esc(a.handling || '')}"${adminOnly(LV.incidents)}>Xử lý…</button>
-                 <button class="btn btn-sm" data-confirm-inc="${a.period_id}"${adminOnly(LV.incidents)}>Xác nhận sự cố</button>`
-              : `<button class="btn btn-sm${a.kind === 'event' ? ' btn-primary' : ''}" data-ack="${a.id}" data-kind="${esc(a.kind)}"${adminOnly(LV.incidents)}>${a.kind === 'event' ? 'Đã xử lý' : 'Xác nhận'}</button>
-               ${a.kind === 'event' ? `<span class="sub">${a.severity === 'critical' ? 'Chỉ admin đóng' : `Tự đóng khi yên ${esc(fmtDur(state.policy.autoclose_min * 60000))}`}</span>` : ''}`}</td>
-        </tr>`).join('') || `<tr><td colspan="6" class="empty">Không có cảnh báo${state.all ? '' : ' đang mở'}.</td></tr>`;
+          <td class="act-cell">${alertButtons(a)}
+            ${!a.acked_at && a.kind === 'event' && !a.period_id ? `<span class="sub">${a.severity === 'critical' ? 'Chỉ admin đóng' : `Tự đóng khi yên ${esc(fmtDur(state.policy.autoclose_min * 60000))}`}</span>` : ''}</td>
+        </tr>`).join('') || `<tr><td colspan="6" class="empty">${offline ? `Không có máy nào${state.all ? '' : ' đang mất liên lạc'}.` : `Không có cảnh báo${state.all ? '' : ' đang mở'}.`}</td></tr>`;
     };
 
     const load = async () => {
@@ -2187,37 +2199,16 @@
       render();
     });
     $('#al-all').addEventListener('change', (e) => { state.all = e.target.checked; state.page = 0; load(); });
+    if (offline) $('#al-all-off').addEventListener('change', (e) => { state.all = e.target.checked; state.page = 0; load(); });
     $('#al-prev').addEventListener('click', () => { state.page--; render(); });
     $('#al-next').addEventListener('click', () => { state.page++; render(); });
     $('#al-handling').addEventListener('change', (e) => { state.handling = e.target.value; state.page = 0; render(); });
     $('#al-rows').addEventListener('click', async (e) => {
-      const hb = e.target.closest('[data-handle], [data-confirm-inc]');
-      if (hb) {
-        if (hb.disabled) return;
-        hb.disabled = true;
-        const done = hb.dataset.handle ? await handleIncident(hb.dataset.handle, hb.dataset.cur) : await confirmIncident(hb.dataset.confirmInc);
-        if (done) { state.sig = ''; load(); } else hb.disabled = false;
-        return;
-      }
-      const b = e.target.closest('[data-ack]');
-      if (!b) { // bấm vào dòng (không phải nút): mở tình trạng máy
-        const tr = e.target.closest('tr[data-dev]');
-        if (tr && !getSelection().toString()) openDeviceById(tr.dataset.dev, load);
-        return;
-      }
-      if (b.disabled) return;
-      if (b.dataset.kind === 'event' && !(await confirmBox('Đã xử lý sự cố này?',
-        '<p>Đóng giai đoạn cảnh báo của máy và bắt đầu giai đoạn OK mới. Sự cố quay lại thì sẽ mở cảnh báo mới.</p>',
-        'Đã xử lý'))) return;
-      b.disabled = true;
-      try {
-        await postJSON(`/admin/v1/alerts/${b.dataset.ack}/ack`);
-        toast(b.dataset.kind === 'event' ? 'Đã đóng sự cố' : 'Đã xác nhận cảnh báo');
-        load();
-      } catch (err) {
-        b.disabled = false;
-        toast(`Không xác nhận được: ${err.message}`);
-      }
+      if (await alertAction(e.target, () => { state.sig = ''; load(); })) return;
+      if (e.target.closest('button')) return;
+      // bấm vào dòng (không phải nút): mở tình trạng máy
+      const tr = e.target.closest('tr[data-dev]');
+      if (tr && !getSelection().toString()) openDeviceById(tr.dataset.dev, load);
     });
     load();
     liveReload = load;
@@ -3604,7 +3595,8 @@
   const routes = {
     '': pageOverview,
     may: pageDevices,
-    'canh-bao': pageAlerts,
+    'canh-bao': () => pageAlerts(),
+    'mat-lien-lac': pageOffline,
     'bao-cao-su-co': pageIncidents,
     'suc-khoe': pageHealth,
     'thiet-bi-lan': pageLAN,

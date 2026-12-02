@@ -137,6 +137,7 @@ label { font-weight: 600; font-size: 13px; }
 }
 .badge:empty { display: none; }
 .badge-bad { background: var(--bad-soft); color: var(--bad); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
 .pill {
   display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px;
   border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -313,6 +314,10 @@ td .sub { display: block; color: var(--faint); font-size: 12px; }
 .list .title { font-weight: 600; }
 .list .desc { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list .time { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.list .item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.list .item-actions:empty { display: none; }
+.act-cell { white-space: nowrap; }
+.act-cell .btn + .btn { margin-left: 4px; }
 
 /* ---------- Chờ duyệt ---------- */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
