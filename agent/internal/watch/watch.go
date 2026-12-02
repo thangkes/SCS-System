@@ -131,7 +131,11 @@ func (s *Scanner) Run(ctx context.Context) {
 	defer t.Stop()
 	guard := &homeGuard{dir: s.StateDir}
 	files := newFileGuard(s.dir())
+	boot := newBootGuard(s.dir())
+	s.guardBoot(ctx, boot)
+	defer boot.stop(time.Now()) // dừng đúng cách (tắt máy / cập nhật agent): lần sau không bị coi là tắt đột ngột
 	for {
+		boot.alive(time.Now())
 		s.guardHome(guard)
 		s.guardFiles(files)
 		sig, set, labels := s.current()
@@ -373,6 +377,19 @@ func (s *Scanner) guardHome(g *homeGuard) {
 		s.Log.Warn("không dọn được thư mục của agent", "err", err)
 	}
 	if ev != nil {
+		s.q.push(*ev, s.urgent(ev.Severity))
+	}
+}
+
+// guardBoot: lần khởi động trước của máy kết thúc bất thường thì báo (bootguard.go), một lần khi agent chạy.
+func (s *Scanner) guardBoot(ctx context.Context, g *bootGuard) {
+	ev, err := g.start(ctx, time.Now())
+	if err != nil {
+		s.Log.Warn("không kiểm được lần khởi động trước", "err", err)
+		return
+	}
+	if ev != nil {
+		s.Log.Warn("máy tắt bất thường ở lần chạy trước", "rule", ev.RuleID)
 		s.q.push(*ev, s.urgent(ev.Severity))
 	}
 }

@@ -139,6 +139,18 @@ Không cần root trên từng máy, không cần bộ rule: agent tự làm, g�
   không thấy dấu vết logrotate (file xoay `.1`, `.1.gz`, `-YYYYMMDD` là chính file cũ hoặc vừa tạo / đổi tên trong 15
   phút). Mức **high**, tối đa một sự kiện / file / 10 phút. Đã thử với logrotate thật (create, copytruncate, có / không
   nén): không báo nhầm.
+- **`SCS-AGENT-UNCLEAN-01` / `SCS-AGENT-POWERKEY-01` — máy tắt bất thường (bản 02/12/2026), mức high.** Lúc mất điện /
+  treo agent không gửi được gì, nên báo **sau khi máy bật lại**: so `boot_id` với lần agent chạy trước, đọc nhật ký lần
+  khởi động trước (`journalctl -b -1`, agent thuộc nhóm `systemd-journal`). Không có dấu tắt đúng quy trình ("Journal
+  stopped", "Reached target … Reboot / Power-Off / Shutdown", "System is powering down / rebooting") → `UNCLEAN-01` (mất
+  điện, rút nguồn, giữ nút nguồn, treo, kernel panic, reboot ép `-f`). Có qua quy trình nhưng do bấm nút nguồn (logind
+  "Power key pressed"), Ctrl+Alt+Del hoặc quá nhiệt → `POWERKEY-01`. Lệnh shutdown / reboot và lịch reboot hằng ngày:
+  không báo. Dòng mô tả kèm: lần cuối agent còn chạy, lúc máy bật lại, thời gian bị tắt, lần chạy trước kéo dài bao
+  lâu, số lần trong 30 ngày, dấu hiệu trong nhật ký (kernel panic, soft / hard lockup, OOM, lỗi I/O, phân vùng chỉ đọc,
+  lỗi phần cứng, sụt áp), dòng nhật ký cuối, bộ đếm "tắt đột ngột" SMART NVMe. Không đọc được nhật ký lần trước (journal
+  không lưu trên đĩa) thì dựa vào dấu "agent dừng đúng cách" trong `scan/boot.json` (agent dừng tay rồi mất điện thì lọt).
+  Chưa thử trên máy thật: nếu lịch reboot của điểm bán dùng reboot ép (`reboot -f`) thì mọi máy sẽ bị báo mỗi sáng —
+  phát hành cho nhóm thử trước.
 
 Giới hạn: biết file đổi chứ không biết **ai** đổi (cần auditd); sửa rồi trả nguyên trạng giữa hai lần kiểm thì lọt;
 `/home` và `/root` bị sandbox chặn nên không kiểm được `.ssh` của người dùng / root; chỉ kiểm log mà bộ rule đang đọc,
