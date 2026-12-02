@@ -89,6 +89,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
+	// smart KHÔNG đọc cấu hình: dịch vụ scs-agent-smart chạy root nhưng không có quyền vượt quyền file
+	// (CAP_DAC_OVERRIDE / CAP_DAC_READ_SEARCH) nên không mở được agent.env — trước đây lệnh thoát ở đây mỗi sáng,
+	// SMART chỉ có khi chạy tay bằng root đầy đủ quyền.
+	if cmd == "smart" {
+		return runSmart(stdout, stderr, *smartOut)
+	}
 	if cmd == "ping" && *cfgPath == "" && *server != "" && *caFile != "" {
 		*cfgPath = os.DevNull // thử trước khi cài: không cần file cấu hình
 	}
@@ -104,9 +110,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		cfg.ServerCA = *caFile
 	}
 
-	if cmd == "smart" {
-		return runSmart(stdout, stderr, *smartOut)
-	}
 	switch cmd {
 	case "fingerprint":
 		printFingerprint(stdout, cfg)

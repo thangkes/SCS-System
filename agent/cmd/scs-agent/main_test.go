@@ -48,3 +48,19 @@ func TestRunNeedsServer(t *testing.T) {
 		t.Fatalf("run thiếu SCS_SERVER: %d %s", code, out.String())
 	}
 }
+
+// Lệnh smart không được đọc file cấu hình: dịch vụ scs-agent-smart không có quyền mở agent.env.
+func TestSmartIgnoresConfig(t *testing.T) {
+	var out, errb bytes.Buffer
+	res := t.TempDir() + "/smart.json"
+	code := run([]string{"smart", "-config", t.TempDir() + "/khong-co.env", "-out", res}, &out, &errb)
+	if strings.Contains(errb.String(), "cấu hình") {
+		t.Fatalf("smart đọc cấu hình: %s", errb.String())
+	}
+	if code != 0 {
+		t.Skipf("không chạy được smart ở máy test (cần root trên Linux): %s", errb.String())
+	}
+	if !strings.Contains(out.String(), "Đã ghi") {
+		t.Fatalf("out = %q", out.String())
+	}
+}
