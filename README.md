@@ -13,10 +13,10 @@ Code comments and docs are in Vietnamese.*
 
 > Trạng thái: giai đoạn 1, **đang chạy thật** từ 11/2026 (khoảng **2.250 máy** ngày 02/12/2026: CPU server trung bình 2,6%, RAM `scs-server` tối đa 64 MB, DB 42 MB — xem [số đo thực tế](#số-đo-thực-tế)).
 > Vẫn đang phát triển tiếp.
-> Đang chuyển sang **cụm nhiều server ngang hàng**: thiết kế đã chốt ở
-> [docs/thiet-ke-cum-server.md](docs/thiet-ke-cum-server.md). Đã có mốc C1 (khóa node, cổng 5222,
-> `scs-server cluster init | status | ping | join`), phần lõi C2 (đề nghị, ký quá nửa, bắt kịp nhật ký) và C3
-> (thêm / cô lập / gỡ server, trang web "Cụm server"). Agent chưa chạy theo cụm (C4).
+> **Cụm nhiều server ngang hàng chuyển sang giai đoạn 2** (quyết định 02/12/2026): một server ước chịu được khoảng
+> 25.000 máy nên giai đoạn 1 chốt ở bản một server. Thiết kế cụm đã chốt ở
+> [docs/thiet-ke-cum-server.md](docs/thiet-ke-cum-server.md); phần đã làm (C1, lõi C2, C3) giữ nguyên trong mã, phần còn
+> lại (C2 phần hai, C4–C6) làm ở giai đoạn 2.
 
 ## Thành phần
 
@@ -170,7 +170,7 @@ chạy dạng Windows Service, tự cập nhật kiểu Windows, trạng thái m
 hostname trong giới hạn 15 ký tự của NetBIOS. Bắt đầu bằng kiểm kê máy Windows tại siêu thị (vai trò, phiên bản, số
 lượng, có vào domain / Intune không).
 
-## Cụm nhiều server (đang làm)
+## Cụm nhiều server (giai đoạn 2)
 
 Nhiều SCS-Server chạy ngang hàng, server nào cũng là gốc. Thiết kế đầy đủ:
 
@@ -193,7 +193,8 @@ Hiện trạng:
 | C6 | Phát hành bản agent và bộ rule bằng chữ ký của nhiều server | Chưa có |
 
 Tức là hiện nay các server **đã lập cụm, thêm / cô lập / gỡ server và ra quyết định chung được**, nhưng **agent vẫn chạy theo
-kiểu một server** (CA nội bộ, duyệt máy trên từng server). Chưa chạy thử trên Ubuntu.
+kiểu một server** (CA nội bộ, duyệt máy trên từng server). Chưa chạy thử trên Ubuntu. Từ 02/12/2026 phần còn lại
+(C2 phần hai, C4–C6) chuyển sang **giai đoạn 2**; giai đoạn 1 chạy một server.
 
 ```bash
 scs-server cluster init   -cluster scs -name hn-01 -addr https://<IP>:5222          # server đầu tiên: tạo cụm
