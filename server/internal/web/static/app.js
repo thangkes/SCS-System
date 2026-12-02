@@ -300,6 +300,7 @@
       if ((liveTopic === 'lan' && lanChanged) || (liveTopic === 'health' && healthChanged)) scheduleLive(false);
       return;
     }
+    if (prev && prev.alertSig !== alertSig) liveDrawer = true;
     $('#nav-alerts').textContent = (p.open_alerts - (p.offline || 0)) || '';
     $('#nav-offline').textContent = p.offline || '';
     setPendingCount(p.pending);
@@ -324,29 +325,48 @@
   }
 
   // scheduleLive: tải lại trang đang xem khi có thay đổi, gom nhiều pulse liền nhau (tối đa 1 lần / giây);
-  // urgent (cảnh báo mới mở / vừa nâng mức) thì tải ngay. Bỏ qua lúc đang mở hộp thoại / chi tiết máy / đang gõ
-  // (đánh dấu livePending, tải bù ngay khi đóng khung / hộp thoại, rời ô nhập hoặc quay lại tab).
+  // urgent (cảnh báo mới mở / vừa nâng mức) thì tải ngay. Khung chi tiết máy đang mở thì tải lại cả dòng thời gian
+  // của máy đó (người khác vừa xử lý / đóng sự cố thì nút "Xử lý…" mất ngay).
+  //
+  // Chỉ hoãn khi người xem ĐANG GÕ chữ (gõ trong 1,5 giây gần nhất), hoặc ô chữ đang có nội dung trên trang vẽ lại cả
+  // trang (Chờ duyệt: ô mã siêu thị). Trước 02/12/2026 cứ có ô nhập / ô lọc / checkbox đang được chọn, hay đang mở
+  // chi tiết máy / hộp thoại là hoãn tới khi rời đi — người thứ hai không thấy sự cố người kia vừa đóng.
   let liveTimer = null;
   let liveLast = 0;
   let livePending = false;
-  const liveBusy = () => $('#dialog').open || $('#drawer').classList.contains('open') ||
-    (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName));
+  let liveDrawer = false; // trạng thái cảnh báo đổi: dòng thời gian trong khung chi tiết máy cần tải lại
+  let lastTyped = 0;
+  const NOT_TEXT = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file']);
+  const isTextField = (el) => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !NOT_TEXT.has(el.type)));
+  document.addEventListener('input', (e) => { if (isTextField(e.target)) lastTyped = Date.now(); }, true);
+  const liveBusy = () => {
+    const el = document.activeElement;
+    if (!isTextField(el)) return false;
+    if (Date.now() - lastTyped < 1500) return true;
+    return !!el.value && view.contains(el) && location.hash.startsWith('#/cho-duyet');
+  };
   function flushLive() {
     if (!livePending) return;
     livePending = false;
     scheduleLive(false);
   }
   function scheduleLive(urgent) {
-    if (!liveReload) return;
+    if (!liveReload && !liveDrawer) return;
     if (urgent && liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
     if (liveTimer) return;
     const wait = urgent ? 0 : Math.max(0, 1000 - (Date.now() - liveLast));
     liveTimer = setTimeout(() => {
       liveTimer = null;
-      if (!liveReload) return;
-      if (liveBusy() || document.hidden) { livePending = true; return; }
+      if (document.hidden) { livePending = true; return; }
+      if (liveBusy()) { livePending = true; setTimeout(flushLive, 1600); return; } // gõ xong thì tải bù
       liveLast = Date.now();
-      liveReload();
+      if (liveReload) liveReload();
+      if (liveDrawer) {
+        liveDrawer = false;
+        if (tlCtx && $('#drawer').classList.contains('open') && $('#dev-timeline')) {
+          loadTimeline(tlCtx.d, tlCtx.shown, tlCtx.shownChanges, tlCtx.reload);
+        }
+      }
     }, wait);
   }
 
@@ -1968,9 +1988,11 @@
 
   // reload: tải lại trang phía sau khung máy (trang chủ / Cảnh báo) ngay khi đổi trạng thái sự cố,
   // để cảnh báo đã đóng biến mất luôn thay vì chờ luồng thông báo tức thời.
+  let tlCtx = null; // dòng thời gian đang hiện trong khung chi tiết máy (luồng tức thời tải lại khi cảnh báo đổi)
   async function loadTimeline(d, shown = TL_PAGE, shownChanges = TL_CHANGES, reload = null) {
     const box = $('#dev-timeline');
     if (!box) return;
+    tlCtx = { d, shown, shownChanges, reload };
     let tl;
     let policy = { autoclose_min: 1440, offline_min: 15 };
     try {
