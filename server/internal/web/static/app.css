@@ -329,6 +329,7 @@ td .sub { display: block; color: var(--faint); font-size: 12px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.contents { display: contents; }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .checks li { display: flex; gap: 8px; align-items: center; }
 .checks .ok svg { color: var(--ok); }

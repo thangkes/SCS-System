@@ -1588,6 +1588,13 @@
     } catch { return false; } // chưa có kho thông tin siêu thị: hiện mã như cũ
   }
   const STORE_PEOPLE = [['manager', 'Quản lý'], ['deputy', 'Phó quản lý'], ['leader', 'Trưởng nhóm'], ['deputy_department', 'Phó phòng']];
+  // storePeopleKV: dòng Quản lý / Trưởng nhóm của siêu thị cho thẻ máy và Chờ duyệt (thông tin siêu thị đã nạp).
+  function storePeopleKV(code) {
+    if (!code) return '';
+    const i = storeCache[code];
+    if (!i) return '<dt>Quản lý / Trưởng nhóm</dt><dd class="sub">chưa có thông tin siêu thị</dd>';
+    return `<dt>Quản lý</dt><dd>${esc(i.manager || '—')}</dd><dt>Trưởng nhóm</dt><dd>${esc(i.leader || '—')}</dd>`;
+  }
   const storeLabel = (code) => {
     const n = storeCache[code] && storeCache[code].name;
     return n ? `${code} - ${n}` : code;
@@ -2034,6 +2041,13 @@
 
   function showDevice(d, reload) {
     if (!d) return;
+    // Trang chưa nạp thông tin siêu thị: nạp rồi điền Quản lý / Trưởng nhóm (thẻ vẫn mở ngay).
+    if (d.store_code && !storeCache[d.store_code]) {
+      loadStoreCache().then(() => {
+        const el = $('#dev-people');
+        if (el && storeCache[d.store_code]) el.innerHTML = storePeopleKV(d.store_code);
+      });
+    }
     const when = (t) => (t ? `${fmtTime(new Date(t))} (${ago(new Date(t))})` : '—');
     openDrawer(d.hostname, `
       <div class="drawer-actions">${pill(DEV_STATUS[d.status] || ['', d.status])}${d.store_code ? `<span class="pill no-dot">Siêu thị ${esc(storeLabel(d.store_code))}</span>` : ''}</div>
@@ -2041,6 +2055,7 @@
         <dt>Hostname</dt><dd class="mono">${esc(d.hostname)}</dd>
         <dt>Quy ước tên</dt><dd>${d.hostname_ok ? 'Đúng' : `<span class="pill pill-warn no-dot">Sai</span> ${esc(d.hostname_error || '')}`}</dd>
         <dt>Vị trí</dt><dd class="mono">${esc(d.tn ? `TN${d.tn}${d.role ? ' · ' + d.role : ''}` : '—')}</dd>
+        <div id="dev-people" class="contents">${storePeopleKV(d.store_code)}</div>
         <dt>Hệ điều hành</dt><dd>${esc(d.os_version || '—')}</dd>
         <dt>Agent</dt><dd class="mono">${esc(d.agent_version || '—')}</dd>
         <dt>Liên lạc lần cuối</dt><dd>${esc(when(d.last_seen))}</dd>
@@ -2237,7 +2252,7 @@
     let auto = null; // công tắc duyệt tự động (null = không đọc được, server bản cũ)
     try {
       const [r, a] = await Promise.all([api('/admin/v1/devices?status=pending'),
-        api('/admin/v1/auto-approve').then((x) => (x.ok ? x.json() : null)).catch(() => null)]);
+        api('/admin/v1/auto-approve').then((x) => (x.ok ? x.json() : null)).catch(() => null), loadStoreCache()]);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       list = j.devices;
@@ -2303,6 +2318,7 @@
             ${d.replace ? '<span class="pill pill-warn">Cài lại máy</span>' : !d.hostname_ok ? '<span class="pill pill-bad">Hostname sai</span>' : ipOk ? '<span class="pill pill-ok">Đủ điều kiện</span>' : '<span class="pill pill-warn">Cần kiểm tra</span>'}</div>
           <dl class="kv">
             <dt>Siêu thị</dt><dd>${esc(d.store_code ? storeLabel(d.store_code) : '—')}</dd>
+            ${storePeopleKV(d.store_code)}
             <dt>Vị trí</dt><dd>${esc(position(d))}</dd>
             <dt>Mã khóa</dt><dd class="mono">${esc(d.key_id)}</dd>
             <dt>IP gửi</dt><dd class="mono">${esc(d.enroll_ip)}</dd>
