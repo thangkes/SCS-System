@@ -1058,12 +1058,12 @@
         </div>
         <div class="toolbar dev-filters">
           <span class="sub">Lọc theo thông tin siêu thị đã nạp:</span>
-          <label class="inline">Mã kho <input id="f-code" list="dl-code" placeholder="vd: 13645, 14390" value="${esc(state.fCode)}" autocomplete="off"></label>
+          <label class="inline">Mã kho <input id="f-code" placeholder="vd: 13645, 14390" value="${esc(state.fCode)}" autocomplete="off"></label>
           <label class="inline">Quản lý <input id="f-mgr" list="dl-mgr" placeholder="mã hoặc tên" value="${esc(state.fMgr)}" autocomplete="off"></label>
           <label class="inline">Trưởng nhóm <input id="f-lead" list="dl-lead" placeholder="mã hoặc tên" value="${esc(state.fLead)}" autocomplete="off"></label>
           ${me && me.account ? `<label class="chk"><input type="checkbox" id="f-mine"${state.mine ? ' checked' : ''}> Siêu thị của tôi (${esc(me.account)})</label>` : ''}
           <button type="button" class="btn btn-sm" id="f-clear">Xóa lọc</button>
-          <datalist id="dl-code"></datalist><datalist id="dl-mgr"></datalist><datalist id="dl-lead"></datalist>
+          <datalist id="dl-mgr"></datalist><datalist id="dl-lead"></datalist>
         </div>
         <div id="dev-groups" class="store-groups"><p class="empty">Đang tải…</p></div>
         <div class="pager"><span id="dev-range"></span><div class="btns">
@@ -1079,7 +1079,6 @@
         Object.values(state.stores).forEach((x) => { const v = (x[field] || '').trim(); if (v) m.set(v, (m.get(v) || 0) + 1); });
         return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
       };
-      $('#dl-code').innerHTML = Object.values(state.stores).map((x) => `<option value="${esc(x.code)}">${esc(x.name ? `${x.code} - ${x.name}` : x.code)}</option>`).join('');
       $('#dl-mgr').innerHTML = count('manager').map(([v]) => `<option value="${esc(v)}"></option>`).join('');
       $('#dl-lead').innerHTML = count('leader').map(([v]) => `<option value="${esc(v)}"></option>`).join('');
     };
