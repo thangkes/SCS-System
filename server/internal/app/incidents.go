@@ -78,10 +78,7 @@ func (a incidentAPI) load(w http.ResponseWriter, r *http.Request) (from, to time
 	}
 	for i := range rows {
 		for id := range rows[i].Rules {
-			t := titles[id]
-			if t == "" {
-				t = HealthTitle(id)
-			}
+			t := ruleTitle(titles, id)
 			if t != "" {
 				if rows[i].Titles == nil {
 					rows[i].Titles = map[string]string{}

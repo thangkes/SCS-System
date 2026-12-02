@@ -224,19 +224,13 @@ func (a deviceAPI) alerts(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []Alert{}
 	}
+	titles := map[string]string{}
 	if a.d.Rules != nil {
-		titles := a.d.Rules.Titles()
-		for i := range list {
-			for j := range list[i].Reasons {
-				list[i].Reasons[j].Title = titles[list[i].Reasons[j].Rule]
-			}
-		}
+		titles = a.d.Rules.Titles()
 	}
-	for i := range list { // sự kiện sức khỏe máy: không nằm trong kho rule
+	for i := range list { // kho rule; sự kiện sức khỏe máy và agent tự sinh không nằm trong kho rule (agenttitle.go)
 		for j := range list[i].Reasons {
-			if t := HealthTitle(list[i].Reasons[j].Rule); t != "" {
-				list[i].Reasons[j].Title = t
-			}
+			list[i].Reasons[j].Title = ruleTitle(titles, list[i].Reasons[j].Rule)
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "alerts": list, "policy": a.policy()})
