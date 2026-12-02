@@ -313,13 +313,15 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
 
 - Sự kiện `info` / `low` / `medium` cộng vào giai đoạn đang mở; `high` / `critical` đóng OK, mở **cảnh báo**.
 - Cảnh báo high tự đóng sau `SCS_ALERT_AUTOCLOSE` (mặc định 24h) không có sự kiện nặng mới; đã lên critical thì chỉ
-  admin đóng (web: **Đã xử lý**). Quá `SCS_OFFLINE_AFTER` (60m; agent gọi về ngẫu nhiên 5–30 phút, tính theo giây) không nghe máy: **mất liên lạc**, tự đóng khi máy gửi lại.
+  admin đóng (web: **Đã xử lý**). Quá `SCS_OFFLINE_AFTER` (60m; agent gọi về ngẫu nhiên 5–30 phút, tính theo giây) không nghe máy: **mất liên lạc**, tự đóng khi máy gửi lại. Web: menu **Mất liên lạc** riêng (số riêng trên thanh bên,
+  bật được "Hiện cả lần đã đóng"); trang Cảnh báo, Tổng quan và thông báo / tiếng báo không tính mất liên lạc. Báo cáo sự cố
+  vẫn tính mất liên lạc là một loại sự cố.
 - Agent gửi sự kiện qua `POST /v1/logs` (lô đã ký, tối đa 500 sự kiện; high / critical sau vài giây, còn lại mỗi phút). Tiến trình `worker`
   (hoặc `all`) kiểm mỗi phút.
-- **Xử lý sự cố** (trang Cảnh báo và dòng thời gian của máy, mức Xác nhận sự cố), bấm từng sự cố:
+- **Xử lý sự cố** (trang Cảnh báo, khung Cảnh báo mới ở Tổng quan và dòng thời gian của máy, mức Xác nhận sự cố), bấm từng sự cố:
   - **Chờ thông tin** / **Đã gửi report**: sự cố **vẫn mở**, bắt buộc ghi chú (chờ ai / chờ gì, gửi cho ai, số phiếu); hiện
     nhãn trạng thái, lọc được trên trang Cảnh báo. Tự đóng vẫn như cũ: mức cao tự đóng khi yên đủ lâu, nghiêm trọng cần người đóng.
-  - **Đã xử lý**: đóng sự cố (ghi chú tùy chọn). **Xác nhận sự cố**: đóng nhanh sự cố một lần (một bước xác nhận).
+  - **Đã xử lý**: đóng sự cố (ghi chú tùy chọn). **Xác nhận sự cố**: đóng nhanh sự cố một lần (bấm là đóng, không hỏi lại).
   - Mỗi lần đổi ghi lịch sử trong sự cố (≤ 50 mục, hiện ở dòng thời gian) và nhật ký thao tác (`period.handling`,
     `period.resolve`). Báo cáo sự cố tách cách đóng: đã xử lý / xác nhận sự cố / tự đóng / hệ thống; đếm sự cố đang mở chờ
     thông tin / đã gửi report. Migration 0021 (`handling*`, `resolution`; sự cố admin đóng trước đây tính là "đã xử lý").
@@ -337,8 +339,16 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
 - **Số máy liệt kê:** `GET /admin/v1/devices?status=…` trả tối đa 50.000 máy mỗi trạng thái (trước 01/12/2026 là 1.000:
   vượt 1.000 máy thì máy đăng ký sớm nhất biến mất khỏi trang Máy / Sức khỏe, Tổng quan đếm dừng ở 1.000, bấm cảnh báo
   báo "không tìm thấy"). Chi tiết máy lấy một máy theo mã `GET /admin/v1/devices/{id}` (Chỉ xem, mọi trạng thái). Trang
-  Cảnh báo trả tới 5.000 cảnh báo đang mở. Trang Máy vẫn tải cả danh sách một lần: cần phân trang phía server khi đội máy
-  lên hàng chục nghìn.
+  Cảnh báo trả tới 5.000 cảnh báo đang mở.
+- **Chia trang ở server** (từ 02/12/2026, mức Chỉ xem): server lọc / gom / sắp xếp trong bộ nhớ trên đúng danh sách
+  máy ở trên (không thêm câu SQL), trình duyệt chỉ nhận một trang:
+  - `GET /admin/v1/devices/stores?status=&q=&sick=1&store=&manager=&leader=&mine=1&page=0&size=20` — trang Máy: mỗi
+    siêu thị kèm đủ máy, màu từng máy, máy khớp tìm kiếm; cộng số siêu thị / máy / cần xử lý / đang chờ của cả danh sách đã lọc.
+  - `GET /admin/v1/devices/health?level=note|ok|none|all&kind=&smart=&q=&page=0&size=50` — trang Sức khỏe máy (số đếm
+    theo mức, loại ghi nhận, SMART tính trên mọi máy).
+  - `GET /admin/v1/devices/summary` — ô đếm Tổng quan (máy đang hoạt động, số siêu thị, máy gọi về 30 phút, chờ duyệt).
+  - Gõ tìm / lọc: trình duyệt chờ ngừng gõ 250 ms rồi mới hỏi server. Ô mã kho không có danh sách gợi ý (hàng chục
+    nghìn mã làm chậm trang). Trang Agent, Rule, Địa chỉ server vẫn tải cả danh sách máy (trang quản trị, ít người mở).
 - **Thông tin siêu thị** (trang Máy → bấm mã siêu thị → **Sửa thông tin siêu thị**, cần mức 6): tên siêu thị, tổ chức,
   danh sách IP WAN (IP đầu là IP chính; máy gửi từ bất kỳ IP nào trong danh sách không bị cảnh báo "IP lạ"; tối đa 9),
   quản lý, phó quản lý, trưởng nhóm, phó phòng, ghi chú. Ô tên người và tổ chức gõ tự do, có gợi ý từ giá trị đã nhập ở
@@ -436,7 +446,8 @@ tự tăng bước, tối đa 3.000 dòng).
 `GET /admin/v1/stream` (Server-Sent Events, cùng cổng 7222, cùng phiên đăng nhập, không dùng dịch vụ ngoài). Khi có
 trình duyệt đang mở, server hỏi DB 3 giây một lần (một câu SQL nhỏ) và đẩy số liệu khi có thay đổi: số cảnh báo, máy
 chờ duyệt, mất liên lạc, bộ rule cần ký, các cảnh báo vừa mở / vừa nâng mức. Web cập nhật ngay, hiện cảnh báo mới ở góc
-màn hình; nút chuông (thanh bên) bật thông báo hệ điều hành và tiếng báo cho mức cao / nghiêm trọng / mất liên lạc.
+màn hình; nút chuông (thanh bên) bật thông báo hệ điều hành và tiếng báo cho mức cao / nghiêm trọng. Mất liên lạc chỉ
+cập nhật số ở menu Mất liên lạc (không hiện góc màn hình, không thông báo / tiếng).
 Tối đa 64 trình duyệt mở cùng lúc; phiên đăng xuất / bị thu hồi thì luồng bị ngắt trong 30 giây. Đóng hết tab web thì
 không nhận được (không gửi ra ngoài).
 

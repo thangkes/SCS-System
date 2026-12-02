@@ -60,7 +60,10 @@ chạy `scs-agent smart` mỗi ngày (và 20 phút sau khi bật máy) bằng ro
 đọc được, không ghi / thay được). Agent đọc `smart.json` và gửi kèm trạng thái máy. Không cần cài `smartmontools`.
 File kết quả là `root:root 0644` (tác vụ không có `CAP_CHOWN` để đổi nhóm); thư mục 750 vẫn chặn mọi user ngoài nhóm
 scs-agent. Bản agent trước 30/11/2026 thoát với lỗi `lchown … operation not permitted` ở bước này nên không bao giờ có
-`smart.json` (máy báo "chưa có kết quả SMART"); lên bản mới là tự hết, không phải cài lại.
+`smart.json` (máy báo "chưa có kết quả SMART"); lên bản mới là tự hết, không phải cài lại. Bản trước a7cf3fa
+(02/12/2026) còn lỗi thứ hai: lệnh `smart` đọc `/etc/scs-agent/agent.env` trước khi đọc ổ, mà tác vụ không có
+`CAP_DAC_OVERRIDE` / `CAP_DAC_READ_SEARCH` nên bị từ chối (`permission denied`) và thoát mỗi sáng — SMART chỉ có khi chạy
+tay bằng root. Lệnh `smart` giờ không đọc cấu hình; cũng tự hết khi lên bản agent mới.
 
 - **NVMe**: log SMART chuẩn — cờ cảnh báo nghiêm trọng, % tuổi thọ đã dùng, dự phòng còn lại, lỗi media, nhiệt độ, giờ
   chạy, số lần tắt đột ngột.
