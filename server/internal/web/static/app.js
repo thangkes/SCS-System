@@ -1046,7 +1046,7 @@
   // ---------------------------------------------------------------- trang: Máy
   // Gom theo mã siêu thị; viền màu theo máy tệ nhất trong siêu thị (cảnh báo đang mở):
   //   đỏ  = cảnh báo nghiêm trọng (critical) hoặc mất liên lạc: cần người xử lý
-  //   vàng = cảnh báo khác đang mở (mức cao tự đóng sau 24 giờ, mức thấp, IP lạ...) hoặc có máy chờ duyệt
+  //   vàng = cảnh báo khác đang mở (mức cao tự đóng sau 2 giờ, mức thấp, IP lạ...) hoặc có máy chờ duyệt
   //   xanh = mọi máy OK
   const RANK = { ok: 0, warn: 1, bad: 2 };
   const worst = (a, b) => (RANK[b] > RANK[a] ? b : a);

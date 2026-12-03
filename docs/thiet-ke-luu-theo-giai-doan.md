@@ -61,7 +61,7 @@ Dùng đúng các mức của rule (`severity` trong file rule):
 
 | Biến | Mặc định đề xuất | Nghĩa |
 |---|---|---|
-| `SCS_ALERT_AUTOCLOSE` | **24h** (chốt) | Cảnh báo mức high tự đóng khi đã 24 giờ không có sự kiện high / critical mới. Cho phép 1h – 720h |
+| `SCS_ALERT_AUTOCLOSE` | **2h** (chốt 03/12/2026, trước 24h) | Cảnh báo mức high tự đóng khi đã 2 giờ không có sự kiện high / critical mới. Cho phép 1h – 720h |
 | `SCS_OFFLINE_AFTER` | **60m** | 2 nhịp heartbeat tối đa không nghe gì → mất liên lạc (agent gọi về ngẫu nhiên 5–30 phút theo giây từ 2026-11-18; 5–10 phút với hạn 30m từ 2026-11-17; trước đó 15m với nhịp 5 phút). Cho phép 10m – 24h, dưới 60m server ghi cảnh báo |
 
 Server kiểm mỗi phút (tiến trình `worker` hoặc `all`).

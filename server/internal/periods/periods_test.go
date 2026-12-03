@@ -95,16 +95,16 @@ func TestHighAutoClose(t *testing.T) {
 		t.Fatalf("máy mới, sự kiện đầu là high: mở thẳng cảnh báo: %+v %v", tl.cur, tl.closed)
 	}
 	// Sự kiện high mới làm lùi hạn tự đóng; medium không làm lùi.
-	tl.events(t, at(10, 0), ev("SSH-ROOT-LOGIN-01", "high", at(10, 0)))
-	tl.events(t, at(20, 0), ev("X", "medium", at(20, 0)))
-	tl.tick(t, at(20, 0), at(33, 0))
+	tl.events(t, at(1, 0), ev("SSH-ROOT-LOGIN-01", "high", at(1, 0)))
+	tl.events(t, at(2, 0), ev("X", "medium", at(2, 0)))
+	tl.tick(t, at(2, 30), at(2, 59))
 	if tl.cur.Kind != KindAlert {
-		t.Fatal("chưa đủ 24 giờ kể từ high cuối mà đã đóng")
+		t.Fatal("chưa đủ 2 giờ kể từ high cuối mà đã đóng")
 	}
-	tl.seen(t, at(34, 0))
-	tl.tick(t, at(34, 0), at(34, 1))
+	tl.seen(t, at(3, 0))
+	tl.tick(t, at(3, 0), at(3, 1))
 	if tl.cur.Kind != KindOK || tl.closed[0].ClosedBy != ClosedAuto {
-		t.Fatalf("high phải tự đóng sau 24 giờ: %+v %+v", tl.cur, tl.closed)
+		t.Fatalf("high phải tự đóng sau 2 giờ: %+v %+v", tl.cur, tl.closed)
 	}
 	// Đã từng critical rồi chỉ còn high: vẫn chỉ admin đóng.
 	tl.events(t, at(40, 0), ev("A", "critical", at(40, 0)), ev("B", "high", at(40, 1)))

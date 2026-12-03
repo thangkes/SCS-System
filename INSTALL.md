@@ -105,7 +105,7 @@ Server lưu mỗi máy theo **giai đoạn** OK / cảnh báo / mất liên lạ
 Hai hạn chỉnh trong `/etc/scs-server/server.env` (không có dòng thì dùng mặc định), sửa xong `sudo systemctl restart scs-server`:
 
 ```bash
-SCS_ALERT_AUTOCLOSE=24h   # cảnh báo mức high tự đóng sau bấy lâu không có sự kiện high / critical mới (critical: chỉ admin)
+SCS_ALERT_AUTOCLOSE=2h   # cảnh báo mức high tự đóng sau bấy lâu không có sự kiện high / critical mới (critical: chỉ admin)
 SCS_OFFLINE_AFTER=60m     # không nghe máy gửi gì bấy lâu thì báo mất liên lạc (tự đóng khi máy gửi lại); heartbeat 5–30 phút nên từ 60m
 ```
 

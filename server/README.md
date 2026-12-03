@@ -312,10 +312,14 @@ Duyệt tự động không bao giờ tự thay thế. Duyệt thường máy tr
 Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-giai-doan.md). Không lưu từng sự kiện, từng heartbeat:
 
 - Sự kiện `info` / `low` / `medium` cộng vào giai đoạn đang mở; `high` / `critical` đóng OK, mở **cảnh báo**.
-- Cảnh báo high tự đóng sau `SCS_ALERT_AUTOCLOSE` (mặc định 24h) không có sự kiện nặng mới; đã lên critical thì chỉ
+- Cảnh báo high tự đóng sau `SCS_ALERT_AUTOCLOSE` (mặc định 2h từ 03/12/2026, trước đó 24h) không có sự kiện nặng mới; đã lên critical thì chỉ
   admin đóng (web: **Đã xử lý**). Quá `SCS_OFFLINE_AFTER` (60m; agent gọi về ngẫu nhiên 5–30 phút, tính theo giây) không nghe máy: **mất liên lạc**, tự đóng khi máy gửi lại. Web: menu **Mất liên lạc** riêng (số riêng trên thanh bên,
   bật được "Hiện cả lần đã đóng"); trang Cảnh báo, Tổng quan và thông báo / tiếng báo không tính mất liên lạc. Báo cáo sự cố
   vẫn tính mất liên lạc là một loại sự cố.
+- 2h = 4 nhịp heartbeat chậm nhất (30 phút): máy không lặp lại sự cố qua 4 lần gọi về thì đóng. Sự kiện chỉ xảy ra một lần
+  (agent tự sinh: tắt đột ngột, đổi file, cắt log, cửa SSH…) vì thế luôn tự đóng sau 2h dù chưa ai xem — muốn chắc có người xem
+  thì để rule ở mức critical. Đêm ra sao xem Báo cáo sự cố (cách đóng **tự đóng**). Server cài trước 03/12/2026 có sẵn dòng
+  `SCS_ALERT_AUTOCLOSE=24h` trong `/etc/scs-server/server.env` (cập nhật mục 4 không đổi dòng đã có): sửa tay thành `2h`, khởi động lại.
 - Agent gửi sự kiện qua `POST /v1/logs` (lô đã ký, tối đa 500 sự kiện; high / critical sau vài giây, còn lại mỗi phút). Tiến trình `worker`
   (hoặc `all`) kiểm mỗi phút.
 - **Xử lý sự cố** (trang Cảnh báo, khung Cảnh báo mới ở Tổng quan và dòng thời gian của máy, mức Xác nhận sự cố), bấm từng sự cố:
@@ -369,7 +373,7 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
   - File mẫu: `GET /admin/v1/stores/template.csv`. Sửa từng siêu thị bằng form vẫn cần mức 6.
 - **Trang Máy** gom máy theo mã siêu thị (hostname `<mã>-TN…`; máy chưa có mã nằm cuối). Viền trái tô theo máy tệ
   nhất trong siêu thị, tính từ cảnh báo đang mở: **đỏ** = cảnh báo nghiêm trọng (critical, phải có người đóng) hoặc
-  mất liên lạc; **vàng** = cảnh báo khác đang mở (mức cao tự đóng sau 24 giờ, mức thấp, IP lạ, hostname sai...) hoặc
+  mất liên lạc; **vàng** = cảnh báo khác đang mở (mức cao tự đóng sau 2 giờ, mức thấp, IP lạ, hostname sai...) hoặc
   có máy chờ duyệt; **xanh** = OK. Đỏ xếp trước, rồi vàng, rồi xanh. Bấm mã siêu thị để xổ danh sách máy (chấm màu
   từng máy); tìm theo hostname thì tự mở siêu thị chứa máy đó.
 - **Tổng quan → khung Server** (chỉ xem, không có nút thao tác), tự cập nhật 10 giây: từng card mạng (IP, tốc độ

@@ -184,7 +184,7 @@ func Load() (*Config, error) {
 		ClusterDir:       get("SCS_CLUSTER_DIR", "data/cluster"),
 		ClusterListen:    get("SCS_CLUSTER_LISTEN", ":5222"),
 		RulesDir:         get("SCS_RULES_DIR", "data/rules"),
-		AlertAutoClose:   getDuration("SCS_ALERT_AUTOCLOSE", 24*time.Hour, time.Hour, 30*24*time.Hour, &errs),
+		AlertAutoClose:   getDuration("SCS_ALERT_AUTOCLOSE", 2*time.Hour, time.Hour, 30*24*time.Hour, &errs),
 		OfflineAfter:     getDuration("SCS_OFFLINE_AFTER", 60*time.Minute, 10*time.Minute, 24*time.Hour, &errs),
 		MetricsKeep:      getDuration("SCS_METRICS_KEEP", 90*24*time.Hour, 24*time.Hour, 400*24*time.Hour, &errs),
 		UpdateCheckFile:  get("SCS_UPDATE_CHECK_FILE", "/var/lib/scs-update/update-check.txt"),

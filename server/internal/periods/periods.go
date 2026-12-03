@@ -50,7 +50,7 @@ type Policy struct {
 }
 
 // DefaultPolicy: 24 giờ, 60 phút (2 nhịp heartbeat tối đa 30 phút).
-var DefaultPolicy = Policy{AutoClose: 24 * time.Hour, OfflineAfter: 60 * time.Minute}
+var DefaultPolicy = Policy{AutoClose: 2 * time.Hour, OfflineAfter: 60 * time.Minute}
 
 // severityRank: thứ tự mức nghiêm trọng (giống common/rules.Severities).
 var severityRank = map[string]int{"info": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
