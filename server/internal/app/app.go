@@ -45,6 +45,8 @@ type Deps struct {
 	Stats *sysstat.Sampler
 	// Downloads: phân lượt tải bản agent và giới hạn băng thông tải (nil = không giới hạn).
 	Downloads *Downloads
+	// Devices: bộ nhớ tạm danh sách máy dùng chung cho web quản trị (nil = mỗi yêu cầu đọc DB).
+	Devices *DeviceCache
 }
 
 // activity: bộ đếm hoạt động của cổng agent (nil an toàn).
@@ -221,7 +223,7 @@ func AdminHandler(d Deps) http.Handler {
 			strings.HasPrefix(p, "/admin/v1/accounts") || strings.HasPrefix(p, "/admin/v1/sessions") ||
 			strings.HasPrefix(p, "/admin/v1/login-blocks")
 	})
-	return wrap(d, httpx.RejectProxied(d.Log)(gz(mux)), httpx.AggregatedAccessLog(d.Log, slog.LevelInfo))
+	return wrap(d, httpx.RejectProxied(d.Log)(invalidateOnWrite(gz(mux))), httpx.AggregatedAccessLog(d.Log, slog.LevelInfo))
 }
 
 // periodTickEvery: nhịp kiểm mất liên lạc / tự đóng cảnh báo high.

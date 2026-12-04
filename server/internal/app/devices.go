@@ -35,7 +35,7 @@ func (a deviceAPI) list(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "status không hợp lệ")
 		return
 	}
-	list, err := a.d.Registry.ListDevices(r.Context(), status)
+	list, err := a.devices(r.Context(), status)
 	if err != nil {
 		a.d.Log.Error("đọc danh sách máy thất bại", "err", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "lỗi nội bộ")

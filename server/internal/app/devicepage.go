@@ -338,7 +338,7 @@ func (a deviceAPI) stores(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ctx := r.Context()
-	list, err := a.d.Registry.ListDevices(ctx, status)
+	list, err := a.devices(ctx, status)
 	if err != nil {
 		a.failList(w, "đọc danh sách máy thất bại", err)
 		return
@@ -351,7 +351,7 @@ func (a deviceAPI) stores(w http.ResponseWriter, r *http.Request) {
 			a.failList(w, "đọc cảnh báo thất bại", err)
 			return
 		}
-		if pending, err = a.d.Registry.ListDevices(ctx, DevicePending); err != nil {
+		if pending, err = a.devices(ctx, DevicePending); err != nil {
 			a.failList(w, "đọc máy chờ duyệt thất bại", err)
 			return
 		}
@@ -391,7 +391,7 @@ func (a deviceAPI) health(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	level, kind, smart, text := cmpOr(q.Get("level"), "note"), q.Get("kind"), q.Get("smart"), fold(q.Get("q"))
-	list, err := a.d.Registry.ListDevices(r.Context(), DeviceApproved)
+	list, err := a.devices(r.Context(), DeviceApproved)
 	if err != nil {
 		a.failList(w, "đọc danh sách máy thất bại", err)
 		return
@@ -459,12 +459,12 @@ func (a deviceAPI) summary(w http.ResponseWriter, r *http.Request) {
 	if !a.ready(w) {
 		return
 	}
-	list, err := a.d.Registry.ListDevices(r.Context(), DeviceApproved)
+	list, err := a.devices(r.Context(), DeviceApproved)
 	if err != nil {
 		a.failList(w, "đọc danh sách máy thất bại", err)
 		return
 	}
-	pending, err := a.d.Registry.ListDevices(r.Context(), DevicePending)
+	pending, err := a.devices(r.Context(), DevicePending)
 	if err != nil {
 		a.failList(w, "đọc máy chờ duyệt thất bại", err)
 		return

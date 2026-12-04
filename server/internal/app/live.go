@@ -34,6 +34,10 @@ const (
 	liveMaxSubs   = 64               // số trình duyệt mở luồng cùng lúc tối đa
 	liveWrite     = 15 * time.Second // hạn ghi mỗi lần đẩy (máy xem quá chậm thì ngắt)
 	liveCoalesce  = time.Minute      // chỉ số đếm đổi (trạng thái không đổi): đẩy tối đa mỗi phút
+	// liveMinGap: hai lần hỏi DB cách nhau ít nhất bấy lâu (từ 04/12/2026). Trước đó mỗi heartbeat / lô sự kiện
+	// "đánh thức" luồng hỏi DB ngay: 5.700 máy ≈ 5 lần / giây, 25.000 máy ≈ 24 lần / giây, chỉ cần một người mở web là
+	// CPU server gấp đôi. Nay tối đa 1 lần / giây bất kể số máy; độ trễ thấy sự cố trên web vẫn dưới 2 giây.
+	liveMinGap = time.Second
 	// liveTopicEvery: dữ liệu trang Thiết bị LAN / Sức khỏe máy đổi (cảnh báo không đổi): đẩy tối đa mỗi 10 giây.
 	liveTopicEvery = 10 * time.Second
 )
@@ -92,6 +96,7 @@ func NewLive(d Deps) *Live {
 func (l *Live) Run(ctx context.Context) error {
 	t := time.NewTicker(liveEvery)
 	defer t.Stop()
+	var last time.Time
 	defer func() {
 		l.mu.Lock()
 		l.closed = true
@@ -111,6 +116,22 @@ func (l *Live) Run(ctx context.Context) error {
 		if n == 0 {
 			continue
 		}
+		// Gom các lần đánh thức dồn dập: chờ đủ liveMinGap kể từ lần hỏi trước; đánh thức đến trong lúc chờ đã
+		// được lần hỏi này bao luôn (dữ liệu đã ghi trước khi đánh thức).
+		if wait := liveMinGap - time.Since(last); wait > 0 {
+			tm := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				tm.Stop()
+				return nil
+			case <-tm.C:
+			}
+			select {
+			case <-l.wake:
+			default:
+			}
+		}
+		last = time.Now()
 		l.poll(ctx)
 	}
 }
@@ -170,6 +191,7 @@ func (l *Live) poll(ctx context.Context) {
 		l.since = p.LastChange
 	}
 	l.sig, l.state, l.topic, l.pushed = sig, state, topic, time.Now()
+	invalidateDevices() // trình duyệt sắp tải lại theo thông báo này: đọc danh sách máy mới
 	b, _ := json.Marshal(LivePulse{Pulse: p, RulesPending: l.rules, At: time.Now().UTC()})
 	l.mu.Lock()
 	l.last = b

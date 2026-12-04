@@ -351,6 +351,9 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
   - `GET /admin/v1/devices/health?level=note|ok|none|all&kind=&smart=&q=&page=0&size=50` — trang Sức khỏe máy (số đếm
     theo mức, loại ghi nhận, SMART tính trên mọi máy).
   - `GET /admin/v1/devices/summary` — ô đếm Tổng quan (máy đang hoạt động, số siêu thị, máy gọi về 30 phút, chờ duyệt).
+  - Các API này (và `GET /admin/v1/devices`) đọc danh sách máy qua **bộ nhớ tạm dùng chung** (từ 04/12/2026): đọc DB
+    tối đa mỗi 5 giây cho mọi người xem; bỏ ngay khi luồng tức thời đẩy thông báo mới hoặc có thao tác ghi trên web
+    (duyệt / thu hồi máy, sửa siêu thị…), nên tải lại sau thông báo luôn thấy dữ liệu mới. Giờ gọi về / sức khỏe cũ tối đa 5 giây.
   - Gõ tìm / lọc: trình duyệt chờ ngừng gõ 250 ms rồi mới hỏi server. Ô mã kho không có danh sách gợi ý (hàng chục
     nghìn mã làm chậm trang). Trang Agent, Rule, Địa chỉ server vẫn tải cả danh sách máy (trang quản trị, ít người mở).
 - **Thông tin siêu thị** (trang Máy → bấm mã siêu thị → **Sửa thông tin siêu thị**, cần mức 6): tên siêu thị, tổ chức,
@@ -460,7 +463,7 @@ không nhận được (không gửi ra ngoài).
 | Chặng | Cách làm |
 |---|---|
 | Agent gửi | Sự kiện **làm máy chuyển trạng thái** (nặng hơn mức cảnh báo server đang thấy: OK → high, high → critical) gửi sau ~1 giây; sự kiện cùng mức / nhẹ hơn gom mỗi phút. Server trả mức cảnh báo đang mở (`alert_severity`) sau mỗi lô sự kiện và heartbeat; sự cố đóng thì sự cố mới lại gửi gấp. Server cũ không trả → agent gửi gấp như trước |
-| Server → web | Cổng agent ghi sự kiện / heartbeat thì đánh thức luồng ngay (cùng tiến trình); **trạng thái đổi** (cảnh báo mở, lên critical, đóng, mất liên lạc, máy chờ duyệt, rule cần ký) đẩy ngay; chỉ số đếm của cảnh báo đang mở tăng thì gom, đẩy tối đa mỗi phút. Hỏi DB 3 giây giữ làm dự phòng |
+| Server → web | Cổng agent ghi sự kiện / heartbeat thì đánh thức luồng (cùng tiến trình), **tối đa 1 lần hỏi DB mỗi giây** dù bao nhiêu máy gọi về (từ 04/12/2026; trước đó mỗi heartbeat một lần — 5.700 máy ≈ 5 lần / giây, một người mở web là CPU gấp đôi); **trạng thái đổi** (cảnh báo mở, lên critical, đóng, mất liên lạc, máy chờ duyệt, rule cần ký) đẩy ngay; chỉ số đếm của cảnh báo đang mở tăng thì gom, đẩy tối đa mỗi phút. Hỏi DB 3 giây giữ làm dự phòng |
 | Trình duyệt | Cảnh báo mới mở / vừa nâng mức: vẽ lại ngay (kèm chuông nếu bật); thay đổi khác gom ~1 giây |
 | Tải trang | File giao diện có **ETag** (không đổi thì 304, không tải lại ~290 KB) và nén gzip sẵn; JSON / CSV của API quản trị nén gzip (không nén luồng SSE và route tài khoản / phiên / khóa đăng nhập — chống BREACH) |
 

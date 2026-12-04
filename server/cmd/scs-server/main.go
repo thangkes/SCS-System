@@ -160,6 +160,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		Registry:    reg,
 		// Lệnh "all": cổng agent và web chung tiến trình nên trang Agent thấy được lượt tải đang dùng.
 		Downloads: app.NewDownloads(cfg.DownloadSlots, float64(cfg.DownloadMbps)),
+		// Danh sách máy dùng chung cho web quản trị (đọc DB tối đa mỗi 5 giây, bỏ ngay khi có thay đổi đáng kể).
+		Devices: app.NewDeviceCache(0),
 	}
 	if cfg.CACert != "" {
 		if base.CA, err = pki.Load(cfg.CACert, cfg.CAKey); err != nil {
