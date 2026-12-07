@@ -158,7 +158,7 @@
   const KIND = {
     enroll_request: 'Máy mới chờ duyệt',
     hostname_invalid: 'Hostname sai quy ước',
-    wan_ip_mismatch: 'IP khác IP WAN của siêu thị',
+    wan_ip_mismatch: 'Gửi từ IP chưa khai báo của siêu thị',
     fingerprint_changed: 'Phần cứng / hệ điều hành thay đổi',
     position_conflict: 'Trùng vị trí TN trong siêu thị',
     offline: 'Mất liên lạc',
@@ -173,7 +173,11 @@
     switch (a.kind) {
       case 'enroll_request': return [d.ip && `Gửi từ IP ${d.ip}`, d.key_id && `mã khóa ${d.key_id}`].filter(Boolean).join(', ');
       case 'hostname_invalid': return d.error || '';
-      case 'wan_ip_mismatch': return d.got ? `Gửi từ ${d.got}, IP WAN của siêu thị là ${d.expected}` : '';
+      case 'wan_ip_mismatch': {
+        if (!d.got) return '';
+        const ips = (storeCache[a.store_code] && storeCache[a.store_code].ips) || [];
+        return `Gửi từ ${d.got}, IP khai báo của siêu thị: ${ips.length ? ips.join(', ') : d.expected}`;
+      }
       case 'event':
         if (a.reasons && a.reasons.length) {
           const r = a.reasons[0];
@@ -220,9 +224,12 @@
 
   // Mất liên lạc tách menu riêng: số trên mục Cảnh báo không tính, mục Mất liên lạc có số riêng.
   const isOffline = (a) => a.kind === 'offline';
+  // Máy gửi từ IP chưa khai báo của siêu thị: nằm ở trang Chờ duyệt (người duyệt thêm IP vào siêu thị), không ở Cảnh báo.
+  const isIPAlert = (a) => a.kind === 'wan_ip_mismatch';
+  let ipPendingCount = 0; // số máy đã duyệt đang gửi từ IP chưa khai báo (cộng vào số của mục Chờ duyệt)
   function setAlertCount(alerts) {
     const off = alerts.filter(isOffline).length;
-    $('#nav-alerts').textContent = alerts.length - off || '';
+    $('#nav-alerts').textContent = alerts.length - off - alerts.filter(isIPAlert).length || '';
     $('#nav-offline').textContent = off || '';
   }
 
@@ -301,8 +308,9 @@
       return;
     }
     if (prev && prev.alertSig !== alertSig) liveDrawer = true;
-    $('#nav-alerts').textContent = (p.open_alerts - (p.offline || 0)) || '';
+    $('#nav-alerts').textContent = (p.open_alerts - (p.offline || 0) - (p.ip_mismatch || 0)) || '';
     $('#nav-offline').textContent = p.offline || '';
+    ipPendingCount = p.ip_pending || 0;
     setPendingCount(p.pending);
     $('#nav-rules').textContent = p.rules_pending || '';
     const changed = p.changed || [];
@@ -442,7 +450,7 @@
         getJSON('/admin/v1/devices/summary'),
         getJSON('/admin/v1/alerts').then((j) => j.alerts),
       ]);
-      alerts = allAlerts.filter((a) => !isOffline(a));
+      alerts = allAlerts.filter((a) => !isOffline(a) && !isIPAlert(a)); // IP chưa khai báo: ở trang Chờ duyệt
     } catch (err) {
       if (page === view) showLoadError(page, err);
       return;
@@ -2184,7 +2192,7 @@
       </div>`;
 
     const render = () => {
-      const all = state.list.filter((a) => isOffline(a) === offline && (!state.sev || a.severity === state.sev) &&
+      const all = state.list.filter((a) => isOffline(a) === offline && !isIPAlert(a) && (!state.sev || a.severity === state.sev) &&
         (!state.handling || (state.handling === 'none' ? !a.handling : a.handling === state.handling)));
       const pages = Math.max(1, Math.ceil(all.length / AL_PAGE));
       state.page = Math.min(state.page, pages - 1);
@@ -2251,9 +2259,10 @@
   }
 
   // ---------------------------------------------------------------- trang: Chờ duyệt
+  // Số của mục Chờ duyệt = máy chờ duyệt + máy đã duyệt đang gửi từ IP chưa khai báo.
   function setPendingCount(n) {
     pendingCount = n;
-    $('#nav-pending').textContent = n || '';
+    $('#nav-pending').textContent = (n + ipPendingCount) || '';
   }
 
   async function refreshPendingCount() {
@@ -2271,21 +2280,29 @@
     if (!soft) page.innerHTML = '<p class="hint">Đang tải…</p>';
     let list = [];
     let auto = null; // công tắc duyệt tự động (null = không đọc được, server bản cũ)
+    let ipAlerts = []; // cảnh báo "gửi từ IP chưa khai báo" đang mở
     try {
       const [r, a] = await Promise.all([api('/admin/v1/devices?status=pending'),
-        api('/admin/v1/auto-approve').then((x) => (x.ok ? x.json() : null)).catch(() => null), loadStoreCache()]);
+        api('/admin/v1/auto-approve').then((x) => (x.ok ? x.json() : null)).catch(() => null), loadStoreCache(),
+        getJSON('/admin/v1/alerts?kind=wan_ip_mismatch').then((x) => { ipAlerts = x.alerts || []; }).catch(() => {})]);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       list = j.devices;
       auto = a;
-      setPendingCount(list.length);
     } catch (err) {
       if (page !== view) return;
       page.innerHTML = `<div class="card soon">${ICON.warn}<h2>Không tải được danh sách</h2><p>${esc(err.message)}</p></div>`;
       return;
     }
     if (page !== view) return; // đã chuyển sang trang khác trong lúc tải
-    const sig = JSON.stringify([list, auto]);
+    // Máy chờ duyệt gửi từ IP lạ: đã hiện trên thẻ của máy đó; mục riêng chỉ cho máy đã duyệt.
+    const pendIds = new Set(list.map((d) => d.id));
+    const ipList = ipAlerts.filter((a) => !pendIds.has(a.device_id));
+    ipPendingCount = ipList.length;
+    setPendingCount(list.length);
+    const ipsOf = (code) => (storeCache[code] && storeCache[code].ips) || [];
+    const sig = JSON.stringify([list, auto, ipList.map((a) => [a.id, a.detail, a.occurrences, ipsOf(a.store_code)]),
+      list.map((d) => ipsOf(d.store_code))]);
     if (soft && sig === softSig.pending) return;
     softSig.pending = sig;
     if (soft) page = swapView();
@@ -2294,10 +2311,12 @@
     const ipCheck = (d) => {
       if (!d.store_code) return check('warn', 'Chưa biết siêu thị nên chưa so được IP WAN');
       if (!d.store_wan_ip) return check('ok', `Siêu thị chưa có IP WAN: duyệt máy này sẽ đặt ${d.enroll_ip} làm IP WAN`);
-      return d.store_wan_ip === d.enroll_ip
+      return ipMatch(d)
         ? check('ok', 'IP khớp IP WAN của siêu thị')
-        : check('warn', `IP ${d.enroll_ip} khác IP WAN của siêu thị (${d.store_wan_ip})`);
+        : check('warn', `IP ${d.enroll_ip} chưa khai báo cho siêu thị (${(ipsOf(d.store_code).length ? ipsOf(d.store_code) : [d.store_wan_ip]).join(', ')})`);
     };
+    // IP gửi khớp IP chính hoặc một IP thêm của siêu thị.
+    const ipMatch = (d) => d.store_wan_ip === d.enroll_ip || ipsOf(d.store_code).includes(d.enroll_ip);
     const position = (d) => (d.tn ? `TN${d.tn}${d.role ? ' · ' + d.role : ''}` : '—');
     // Máy chờ trùng hostname / vị trí TN với máy đang hoạt động (cài lại máy): gợi ý thay thế, kèm so sánh phần cứng.
     const HW = {
@@ -2330,10 +2349,29 @@
           ${auto.setting.updated_by ? `<p class="sub">Đổi lần cuối: ${esc(auto.setting.updated_by)} · ${esc(ago(new Date(auto.setting.updated_at)))}</p>` : ''}
         </div></div>` : '';
 
-    page.innerHTML = `${autoCard}
+    // Máy đã duyệt gửi từ IP chưa khai báo: thêm IP vào siêu thị (hoặc máy quay về IP cũ) thì tự đóng.
+    const ipCard = ipList.length ? `<div class="card ip-card">
+        <div class="card-head"><h2>Máy gửi từ IP chưa khai báo</h2><span class="pill pill-warn">${fmtNum(ipList.length)} máy</span></div>
+        <p class="hint">Máy đã duyệt gọi về từ IP không nằm trong IP WAN đã khai báo của siêu thị (đổi nhà mạng, đường dự phòng, máy bị mang ra
+          ngoài…). Đúng là IP của siêu thị thì thêm vào thông tin siêu thị: mục này tự đóng ngay. Máy quay về IP đã khai báo cũng tự đóng.</p>
+        <ul class="list">${ipList.map((a) => {
+          const got = (a.detail && a.detail.got) || '';
+          const ips = ipsOf(a.store_code);
+          return `<li><div class="grow">
+            <div class="title"><span class="mono clickable" data-ip-dev="${esc(a.device_id)}" title="Xem tình trạng máy">${esc(a.hostname || '—')}</span>
+              <span class="sub">Siêu thị ${esc(storeLabel(a.store_code))}</span></div>
+            <div>Gửi từ <b class="mono">${esc(got)}</b> · IP khai báo: <span class="mono">${esc((ips.length ? ips : [a.detail && a.detail.expected || '—']).join(', '))}</span></div>
+            <div class="sub">Từ ${esc(ago(new Date(a.created_at)))}${a.occurrences > 1 ? ` · đã đổi IP lạ ${esc(a.occurrences)} lần` : ''}</div>
+            <div class="item-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-ip-add="${esc(a.id)}"${adminOnly(LV.agentInfo)}>Thêm ${esc(got)} vào IP siêu thị</button>
+              <button type="button" class="btn btn-sm" data-ip-edit="${esc(a.id)}">Sửa thông tin siêu thị…</button></div>
+          </div></li>`;
+        }).join('')}</ul></div>` : '';
+
+    page.innerHTML = `${autoCard}${ipCard}
       <p class="hint">Mọi máy kết nối lần đầu đều phải được duyệt (bởi admin${autoOn ? ' hoặc duyệt tự động' : ''}) mới được gửi dữ liệu. Đối chiếu <strong>mã khóa</strong> với kết quả lệnh <span class="mono">scs-agent fingerprint</span> trên máy. Hostname đúng mẫu <span class="mono">mã-TN1-PRI</span>, <span class="mono">mã-TN2-SEC</span>, <span class="mono">mã-TN3</span>…</p>
       ${list.length ? `<div class="cards">${list.map((d) => {
-        const ipOk = d.store_code && (!d.store_wan_ip || d.store_wan_ip === d.enroll_ip);
+        const ipOk = d.store_code && (!d.store_wan_ip || ipMatch(d));
         return `<div class="card req">
           <div class="req-head"><div><h3 class="mono">${esc(d.hostname)}</h3><span class="sub">${esc(ago(new Date(d.requested_at)))}</span></div>
             ${d.replace ? '<span class="pill pill-warn">Cài lại máy</span>' : !d.hostname_ok ? '<span class="pill pill-bad">Hostname sai</span>' : ipOk ? '<span class="pill pill-ok">Đủ điều kiện</span>' : '<span class="pill pill-warn">Cần kiểm tra</span>'}</div>
@@ -2384,6 +2422,34 @@
       }
     });
 
+    const reloadPending = async () => { await loadStoreCache(); delete softSig.pending; pagePending(true); };
+    page.addEventListener('click', async (e) => {
+      const ib = e.target.closest('[data-ip-add],[data-ip-edit],[data-ip-dev]'); if (!ib || ib.disabled) return;
+      if (ib.dataset.ipDev) { openDeviceById(ib.dataset.ipDev, reloadPending); return; }
+      const a = ipList.find((x) => String(x.id) === (ib.dataset.ipAdd || ib.dataset.ipEdit)); if (!a) return;
+      if (ib.dataset.ipEdit) { editStore(a.store_code, storeCache, reloadPending); return; }
+      const got = (a.detail && a.detail.got) || '';
+      const info = storeCache[a.store_code] || { code: a.store_code, ips: [] };
+      const ips = info.ips || [];
+      if (!got) return;
+      if (ips.length >= 9) { toast('Siêu thị đã đủ 9 IP: mở "Sửa thông tin siêu thị…" để bỏ bớt IP cũ'); return; }
+      const ok = await confirmBox('Thêm IP vào siêu thị?',
+        `<p>Thêm <b class="mono">${esc(got)}</b> vào IP WAN của siêu thị <b>${esc(storeLabel(a.store_code))}</b>${ips.length ? ` (đang có ${esc(ips.join(', '))})` : ''}.</p>
+         <p>Máy của siêu thị gửi từ IP này không bị báo nữa; mục này đóng ngay. Lưu ý: khi bật duyệt tự động, máy mới xin đăng ký từ IP này cũng được duyệt tự động.</p>`,
+        'Thêm IP');
+      if (!ok) return;
+      ib.disabled = true;
+      const body = { ips: [...ips, got] };
+      ['name', 'organization', 'note', ...STORE_PEOPLE.map(([k]) => k)].forEach((k) => { body[k] = info[k] || ''; });
+      try {
+        await postJSON(`/admin/v1/stores/${encodeURIComponent(a.store_code)}`, body);
+        toast(`Đã thêm ${got} vào IP siêu thị ${storeLabel(a.store_code)}`);
+        reloadPending();
+      } catch (err) {
+        ib.disabled = false;
+        toast(`Không thêm được: ${err.message}`);
+      }
+    });
     page.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-req]'); if (!b || b.disabled) return;
       const d = list.find((x) => String(x.id) === b.dataset.id); if (!d) return;

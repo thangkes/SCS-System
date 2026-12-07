@@ -248,6 +248,11 @@ func (g *Registry) RecordHeartbeat(ctx context.Context, id int64, h app.Heartbea
 			id, h.IP.String(), h.AgentVersion); err != nil {
 			return err
 		}
+		if h.IP.IsValid() {
+			if err := wanSeen(ctx, tx, id, h.IP); err != nil {
+				return err
+			}
+		}
 		// Khóa giai đoạn trước, rồi mới ghi trạng thái: cùng thứ tự với PeriodTick.
 		cur, err := openPeriod(ctx, tx, id)
 		if err != nil {
@@ -527,11 +532,14 @@ func (g *Registry) Pulse(ctx context.Context, since time.Time) (app.Pulse, error
 		count(*) FILTER (WHERE acked_at IS NULL AND severity IN ('high', 'critical')),
 		count(*) FILTER (WHERE acked_at IS NULL AND severity = 'critical'),
 		count(*) FILTER (WHERE acked_at IS NULL AND kind = 'offline'),
+		count(*) FILTER (WHERE acked_at IS NULL AND kind = 'wan_ip_mismatch'),
+		count(*) FILTER (WHERE acked_at IS NULL AND kind = 'wan_ip_mismatch'
+			AND device_id IN (SELECT id FROM devices WHERE status = 'approved')),
 		(SELECT count(*) FROM devices WHERE status = 'pending'),
 		greatest(max(last_at), max(acked_at)), max(created_at), max(acked_at),
 		(SELECT max(changed_at) FROM lan_sites), (SELECT max(health_at) FROM device_status),
 		(SELECT max(handling_at) FROM device_periods WHERE handling_at IS NOT NULL)
-		FROM alerts`).Scan(&p.OpenAlerts, &p.Serious, &p.Critical, &p.Offline, &p.Pending, &last, &lastOpen, &lastAck,
+		FROM alerts`).Scan(&p.OpenAlerts, &p.Serious, &p.Critical, &p.Offline, &p.IPMismatch, &p.IPPending, &p.Pending, &last, &lastOpen, &lastAck,
 		&lanAt, &healthAt, &handlingAt)
 	if err != nil {
 		return p, err

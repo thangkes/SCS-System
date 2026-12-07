@@ -77,6 +77,9 @@ func (g *Registry) SaveStore(ctx context.Context, s app.StoreInfo, by string) er
 		if err := upsert(ctx, tx, s, by); err != nil {
 			return err
 		}
+		if err := closeWANMatched(ctx, tx, []string{s.Code}, by); err != nil {
+			return err
+		}
 		return audit(ctx, tx, by, "store.update", 0, s.Code, map[string]any{
 			"name": s.Name, "ips": s.IPs, "manager": s.Manager})
 	})
@@ -90,6 +93,9 @@ func (g *Registry) SaveStores(ctx context.Context, list []app.StoreInfo, by, fil
 				return err
 			}
 			codes = append(codes, s.Code)
+		}
+		if err := closeWANMatched(ctx, tx, codes, by); err != nil {
+			return err
 		}
 		if len(codes) > 200 { // audit giới hạn 8 KB: ghi 200 mã đầu và tổng số
 			codes = codes[:200]

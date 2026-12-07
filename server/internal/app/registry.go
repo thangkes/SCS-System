@@ -102,9 +102,14 @@ type Pulse struct {
 	Critical   int `json:"critical"` // đang mở, mức critical
 	// LastOpen / LastAck: cảnh báo mới mở / vừa đóng gần nhất — đổi là trạng thái đổi (đẩy ngay); LastChange
 	// gồm cả lần cộng số đếm (gom, đẩy tối đa mỗi liveCoalesce).
-	LastOpen   time.Time `json:"last_open,omitzero"`
-	LastAck    time.Time `json:"last_ack,omitzero"`
-	Offline    int       `json:"offline"` // máy đang mất liên lạc
+	LastOpen time.Time `json:"last_open,omitzero"`
+	LastAck  time.Time `json:"last_ack,omitzero"`
+	Offline  int       `json:"offline"` // máy đang mất liên lạc
+	// IPMismatch: cảnh báo "gửi từ IP chưa khai báo cho siêu thị" (wan_ip_mismatch) đang mở, kể cả của máy chờ duyệt —
+	// hiện ở trang Chờ duyệt, không tính ở mục Cảnh báo.
+	IPMismatch int `json:"ip_mismatch"`
+	// IPPending: phần của IPMismatch thuộc máy đã duyệt (máy chờ duyệt đã nằm trong Pending, IP hiện trên thẻ của máy).
+	IPPending  int       `json:"ip_pending"`
 	Pending    int       `json:"pending"` // máy chờ duyệt
 	LastChange time.Time `json:"last_change,omitzero"`
 	Changed    []Alert   `json:"changed"`

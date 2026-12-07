@@ -362,6 +362,13 @@ Thiết kế: [docs/thiet-ke-luu-theo-giai-doan.md](../docs/thiet-ke-luu-theo-gi
   siêu thị khác. Đầu nhóm hiện "mã - tên" và quản lý; ô tìm kiếm tìm cả tên, tổ chức, người phụ trách, IP; trang Cảnh báo
   hiện tên siêu thị. API `GET /admin/v1/stores` (Chỉ xem), `POST /admin/v1/stores/{mã}` (mức 6); mỗi lần sửa ghi `audit`
   (`store.update`). Migration 0008.
+- **Máy gửi từ IP chưa khai báo** (từ 07/12/2026): mỗi lần máy đã duyệt gọi về, server so IP với danh sách IP WAN của
+  siêu thị (IP chính + IP thêm; siêu thị chưa khai IP thì không so). Khác → cảnh báo `wan_ip_mismatch` mức **medium**,
+  hiện ở trang **Chờ duyệt** (mục "Máy gửi từ IP chưa khai báo", số cộng vào mục Chờ duyệt), **không** ở trang Cảnh báo /
+  Tổng quan. Nút **Thêm IP vào siêu thị** (mức 6) hoặc sửa thông tin siêu thị / nạp file có IP mới → đóng ngay; máy quay
+  về IP đã khai báo cũng tự đóng ở lần gọi về sau. Máy bị từ chối / thu hồi / thay thế thì đóng theo. Lưu ý: thêm IP
+  cũng có nghĩa máy mới xin đăng ký từ IP đó được duyệt tự động (khi bật). Máy chờ duyệt gửi từ IP lạ: hiện trên thẻ của
+  máy (so cả IP thêm). Trước 07/12 chỉ so lúc xin đăng ký (mức high).
 - **Nạp thông tin siêu thị từ file** (trang Máy → **Nạp thông tin từ file**; quyền **mức 2 "Duyệt và phát hành rule"
   trở lên**, giống nạp rule): file `.xlsx` hoặc `.csv` UTF-8 (dấu `,` `;` hoặc tab), tối đa 5 MB / 20.000 dòng, dòng đầu là
   tên cột.

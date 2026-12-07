@@ -720,3 +720,4 @@ label.inline input, label.inline select { height: 32px; }
 .lan-store { min-width: 140px; }
 .lan-cell .strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lan-tn { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.ip-card [data-ip-dev] { cursor: pointer; text-decoration: underline dotted; }

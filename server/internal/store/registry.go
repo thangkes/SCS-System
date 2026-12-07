@@ -143,8 +143,61 @@ func checkWAN(ctx context.Context, tx pgx.Tx, deviceID int64, store string, ip n
 	if wan == nil || *wan == ip.String() || known {
 		return nil
 	}
-	return raise(ctx, tx, deviceID, store, "wan_ip_mismatch", "high",
+	// Mức medium (từ 07/12/2026, trước là high): hiện ở trang Chờ duyệt, không ở trang Cảnh báo.
+	return raise(ctx, tx, deviceID, store, "wan_ip_mismatch", "medium",
 		map[string]any{"expected": *wan, "got": ip.String()})
+}
+
+// wanSeen: máy ĐÃ DUYỆT gọi về (heartbeat) từ ip (từ 07/12/2026; trước đó chỉ so lúc xin đăng ký).
+//   - Siêu thị có khai IP WAN mà ip không nằm trong danh sách (IP chính + IP thêm) → mở cảnh báo wan_ip_mismatch
+//     mức medium (hiện ở trang Chờ duyệt); đang mở mà máy đổi sang IP lạ khác thì cập nhật IP trong cảnh báo.
+//   - ip đã khớp (người quản trị thêm IP vào siêu thị, hoặc máy quay về đường cũ) hoặc siêu thị không khai IP →
+//     tự đóng cảnh báo đang mở.
+//
+// Một câu SELECT mỗi heartbeat; chỉ ghi khi phải mở / đổi / đóng.
+func wanSeen(ctx context.Context, tx pgx.Tx, deviceID int64, ip netip.Addr) error {
+	var store, wan *string
+	var bad, open bool
+	err := tx.QueryRow(ctx, `
+		SELECT d.store_code, host(s.wan_ip),
+		       coalesce(s.wan_ip IS NOT NULL AND NOT ($2::inet = s.wan_ip OR $2::inet = ANY(s.extra_ips)), false),
+		       EXISTS (SELECT 1 FROM alerts a WHERE a.device_id = $1 AND a.kind = 'wan_ip_mismatch' AND a.acked_at IS NULL)
+		FROM devices d LEFT JOIN stores s ON s.code = d.store_code
+		WHERE d.id = $1`, deviceID, ip.String()).Scan(&store, &wan, &bad, &open)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case bad && !open:
+		return raise(ctx, tx, deviceID, *store, "wan_ip_mismatch", "medium",
+			map[string]any{"expected": *wan, "got": ip.String()})
+	case bad:
+		d, _ := json.Marshal(map[string]any{"expected": *wan, "got": ip.String()})
+		_, err = tx.Exec(ctx, `UPDATE alerts SET detail = $2, last_at = now(), occurrences = occurrences + 1
+			WHERE device_id = $1 AND kind = 'wan_ip_mismatch' AND acked_at IS NULL AND detail->>'got' IS DISTINCT FROM $3`,
+			deviceID, d, ip.String())
+		return err
+	case open:
+		_, err = tx.Exec(ctx, `UPDATE alerts SET acked_at = now(), acked_by = 'máy gửi từ IP đã khai báo'
+			WHERE device_id = $1 AND kind = 'wan_ip_mismatch' AND acked_at IS NULL`, deviceID)
+		return err
+	}
+	return nil
+}
+
+// closeWANMatched: vừa lưu IP của các siêu thị codes → đóng ngay cảnh báo wan_ip_mismatch của máy thuộc các siêu thị
+// đó mà IP gần nhất nay đã khớp (hoặc siêu thị không còn khai IP), không chờ heartbeat sau.
+func closeWANMatched(ctx context.Context, tx pgx.Tx, codes []string, by string) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE alerts a SET acked_at = now(), acked_by = $2
+		FROM devices d JOIN stores s ON s.code = d.store_code
+		WHERE a.device_id = d.id AND a.kind = 'wan_ip_mismatch' AND a.acked_at IS NULL AND s.code = ANY($1)
+		  AND (s.wan_ip IS NULL OR d.last_ip IS NULL OR d.last_ip = s.wan_ip OR d.last_ip = ANY(s.extra_ips))`,
+		codes, "cập nhật IP siêu thị: "+by)
+	return err
 }
 
 // raise mở cảnh báo; đã có cảnh báo cùng loại đang mở cho máy thì tăng số lần.
@@ -322,6 +375,10 @@ func (g *Registry) ReplaceApprove(ctx context.Context, newID, oldID int64, by, s
 			oldID, by); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE alerts SET acked_at = now(), acked_by = $2
+			WHERE device_id = $1 AND kind = 'wan_ip_mismatch' AND acked_at IS NULL`, oldID, by); err != nil {
+			return err
+		}
 		if err := audit(ctx, tx, by, "device.revoke", oldID, deref(oStore), map[string]any{"replaced_by": newID, "ly_do": "cài lại máy"}); err != nil {
 			return err
 		}
@@ -442,9 +499,10 @@ func (g *Registry) setStatus(ctx context.Context, id int64, by, from, to, action
 			id, to, by); err != nil {
 			return err
 		}
+		// Từ chối / thu hồi: đóng luôn cảnh báo "IP chưa khai báo" của máy (máy không còn gửi, không còn gì để duyệt).
 		if _, err := tx.Exec(ctx, `
 			UPDATE alerts SET acked_at = now(), acked_by = $2
-			WHERE device_id = $1 AND kind = 'enroll_request' AND acked_at IS NULL`, id, by); err != nil {
+			WHERE device_id = $1 AND kind IN ('enroll_request', 'wan_ip_mismatch') AND acked_at IS NULL`, id, by); err != nil {
 			return err
 		}
 		return audit(ctx, tx, by, action, id, "", nil)

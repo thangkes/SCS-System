@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -220,6 +221,9 @@ func (a deviceAPI) alerts(w http.ResponseWriter, r *http.Request) {
 		a.d.Log.Error("đọc danh sách cảnh báo thất bại", "err", err)
 		httpx.WriteError(w, http.StatusInternalServerError, "lỗi nội bộ")
 		return
+	}
+	if kind := r.URL.Query().Get("kind"); kind != "" { // ?kind=wan_ip_mismatch: trang Chờ duyệt
+		list = slices.DeleteFunc(list, func(x Alert) bool { return x.Kind != kind })
 	}
 	if list == nil {
 		list = []Alert{}
