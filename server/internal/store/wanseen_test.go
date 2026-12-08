@@ -103,4 +103,39 @@ func TestWANSeenOnPostgres(t *testing.T) {
 	if s := state(); s.open != 0 {
 		t.Fatalf("nạp file có IP mới phải đóng: %+v", s)
 	}
+	// Danh sách cảnh báo mang trạng thái máy + lần liên lạc cuối; thu hồi máy đóng cảnh báo IP lạ.
+	hb("192.0.2.77")
+	list, err := g.ListAlerts(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range list {
+		if a.DeviceID == id && a.Kind == "wan_ip_mismatch" {
+			found = a.DeviceStatus == app.DeviceApproved && !a.LastSeen.IsZero()
+		}
+	}
+	if !found {
+		t.Fatalf("cảnh báo phải kèm trạng thái máy và lần liên lạc cuối: %+v", list)
+	}
+	if err := g.Revoke(ctx, id, "Quản trị"); err != nil {
+		t.Fatal(err)
+	}
+	if s := state(); s.open != 0 {
+		t.Fatalf("thu hồi máy phải đóng cảnh báo IP lạ: %+v", s)
+	}
+	// Dữ liệu cũ (trước 07/12): cảnh báo vẫn mở dù máy đã thu hồi → migration 0026 đóng.
+	if _, err := pool.Exec(ctx, `INSERT INTO alerts (device_id, kind, severity, detail) VALUES ($1, 'wan_ip_mismatch', 'high', '{}')`, id); err != nil {
+		t.Fatal(err)
+	}
+	sql, err := migrationFS.ReadFile("migrations/0026_close_stale_ip_alerts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(sql)); err != nil {
+		t.Fatal(err)
+	}
+	if s := state(); s.open != 0 {
+		t.Fatalf("migration 0026 phải đóng cảnh báo cũ của máy đã thu hồi: %+v", s)
+	}
 }

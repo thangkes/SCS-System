@@ -325,3 +325,25 @@ func TestAlertAPI(t *testing.T) {
 		t.Fatalf("đã xác nhận thì không còn trong danh sách đang mở:\n%s\n%s", open, all)
 	}
 }
+
+// Trang Chờ duyệt (?kind=wan_ip_mismatch): bỏ cảnh báo cũ còn mở của máy đã từ chối / thu hồi, kèm trạng thái và lần liên lạc cuối.
+func TestIPAlertSkipsInactiveDevices(t *testing.T) {
+	d, _ := enrollDeps(t)
+	reg := d.Registry.(*fakeRegistry)
+	seen := time.Now().Add(-48 * time.Hour)
+	reg.mu.Lock()
+	for i, st := range []string{DeviceApproved, DeviceRejected, DeviceRevoked} {
+		reg.alerts = append(reg.alerts, Alert{ID: int64(100 + i), DeviceID: int64(10 + i), Hostname: "h-" + st, Kind: "wan_ip_mismatch",
+			Severity: "medium", DeviceStatus: st, LastSeen: seen})
+	}
+	reg.mu.Unlock()
+	r := httptest.NewRequest("GET", "/admin/v1/alerts?kind=wan_ip_mismatch", nil)
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	w := httptest.NewRecorder()
+	AdminHandler(d).ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, `"hostname":"h-approved"`) || !strings.Contains(body, `"last_seen":`) ||
+		strings.Contains(body, "h-rejected") || strings.Contains(body, "h-revoked") {
+		t.Fatalf("chỉ máy đã duyệt: %d %s", w.Code, body)
+	}
+}

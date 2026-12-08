@@ -212,6 +212,10 @@ type Alert struct {
 	HandlingBy   string    `json:"handling_by,omitempty"`
 	HandlingAt   time.Time `json:"handling_at,omitzero"`
 	HandlingNote string    `json:"handling_note,omitempty"`
+	// Trạng thái máy (pending/approved/rejected/revoked) và lần liên lạc cuối: trang Chờ duyệt bỏ máy đã từ chối /
+	// thu hồi và ghi rõ máy đã lâu không gọi về.
+	DeviceStatus string    `json:"device_status,omitempty"`
+	LastSeen     time.Time `json:"last_seen,omitzero"`
 }
 
 // AlertReason: một rule đã báo trong giai đoạn cảnh báo.

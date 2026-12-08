@@ -2281,10 +2281,14 @@
     let list = [];
     let auto = null; // công tắc duyệt tự động (null = không đọc được, server bản cũ)
     let ipAlerts = []; // cảnh báo "gửi từ IP chưa khai báo" đang mở
+    let offlineMin = 15; // hạn mất liên lạc (phút) theo cấu hình server
     try {
       const [r, a] = await Promise.all([api('/admin/v1/devices?status=pending'),
         api('/admin/v1/auto-approve').then((x) => (x.ok ? x.json() : null)).catch(() => null), loadStoreCache(),
-        getJSON('/admin/v1/alerts?kind=wan_ip_mismatch').then((x) => { ipAlerts = x.alerts || []; }).catch(() => {})]);
+        getJSON('/admin/v1/alerts?kind=wan_ip_mismatch').then((x) => {
+          ipAlerts = x.alerts || [];
+          if (x.policy && x.policy.offline_min) offlineMin = x.policy.offline_min;
+        }).catch(() => {})]);
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       list = j.devices;
@@ -2297,11 +2301,14 @@
     if (page !== view) return; // đã chuyển sang trang khác trong lúc tải
     // Máy chờ duyệt gửi từ IP lạ: đã hiện trên thẻ của máy đó; mục riêng chỉ cho máy đã duyệt.
     const pendIds = new Set(list.map((d) => d.id));
-    const ipList = ipAlerts.filter((a) => !pendIds.has(a.device_id));
+    // Chỉ máy đang hoạt động (đã duyệt): máy đã từ chối / thu hồi là thông tin cũ (server bản mới đã lọc, đây chặn thêm).
+    const ipList = ipAlerts.filter((a) => !pendIds.has(a.device_id) && (!a.device_status || a.device_status === 'approved'));
+    // Máy lâu không gọi về: IP trong cảnh báo là IP lần cuối, có thể đã cũ.
+    const ipStale = (a) => a.last_seen && Date.now() - new Date(a.last_seen).getTime() > offlineMin * 60000;
     ipPendingCount = ipList.length;
     setPendingCount(list.length);
     const ipsOf = (code) => (storeCache[code] && storeCache[code].ips) || [];
-    const sig = JSON.stringify([list, auto, ipList.map((a) => [a.id, a.detail, a.occurrences, ipsOf(a.store_code)]),
+    const sig = JSON.stringify([list, auto, ipList.map((a) => [a.id, a.detail, a.occurrences, ipsOf(a.store_code), ipStale(a)]),
       list.map((d) => ipsOf(d.store_code))]);
     if (soft && sig === softSig.pending) return;
     softSig.pending = sig;
@@ -2361,7 +2368,8 @@
             <div class="title"><span class="mono clickable" data-ip-dev="${esc(a.device_id)}" title="Xem tình trạng máy">${esc(a.hostname || '—')}</span>
               <span class="sub">Siêu thị ${esc(storeLabel(a.store_code))}</span></div>
             <div>Gửi từ <b class="mono">${esc(got)}</b> · IP khai báo: <span class="mono">${esc((ips.length ? ips : [a.detail && a.detail.expected || '—']).join(', '))}</span></div>
-            <div class="sub">Từ ${esc(ago(new Date(a.created_at)))}${a.occurrences > 1 ? ` · đã đổi IP lạ ${esc(a.occurrences)} lần` : ''}</div>
+            <div class="sub">Từ ${esc(ago(new Date(a.created_at)))}${a.occurrences > 1 ? ` · đã đổi IP lạ ${esc(a.occurrences)} lần` : ''}${ipStale(a)
+              ? ` · <span class="pill pill-warn">Mất liên lạc ${esc(ago(new Date(a.last_seen)))}</span> IP trên là IP lần cuối gọi về` : ''}</div>
             <div class="item-actions">
               <button type="button" class="btn btn-sm btn-primary" data-ip-add="${esc(a.id)}"${adminOnly(LV.agentInfo)}>Thêm ${esc(got)} vào IP siêu thị</button>
               <button type="button" class="btn btn-sm" data-ip-edit="${esc(a.id)}">Sửa thông tin siêu thị…</button></div>

@@ -223,7 +223,10 @@ func (a deviceAPI) alerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if kind := r.URL.Query().Get("kind"); kind != "" { // ?kind=wan_ip_mismatch: trang Chờ duyệt
-		list = slices.DeleteFunc(list, func(x Alert) bool { return x.Kind != kind })
+		// Máy đã từ chối / thu hồi không còn gì để duyệt: không hiện dù cảnh báo cũ còn mở (thông tin cũ).
+		list = slices.DeleteFunc(list, func(x Alert) bool {
+			return x.Kind != kind || x.DeviceStatus == DeviceRejected || x.DeviceStatus == DeviceRevoked
+		})
 	}
 	if list == nil {
 		list = []Alert{}

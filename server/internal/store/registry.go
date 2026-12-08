@@ -546,7 +546,8 @@ func (g *Registry) ListAlerts(ctx context.Context, includeAcked bool) ([]app.Ale
 		           WHERE p.id = a.period_id
 		           ORDER BY CASE r.value->>'severity' WHEN 'critical' THEN 5 WHEN 'high' THEN 4 WHEN 'medium' THEN 3
 		                    WHEN 'low' THEN 2 ELSE 1 END DESC, 3 DESC
-		           LIMIT 3) x) END
+		           LIMIT 3) x) END,
+		       coalesce(d.status, ''), d.last_seen
 		FROM alerts a LEFT JOIN devices d ON d.id = a.device_id LEFT JOIN device_periods hp ON hp.id = a.period_id
 		WHERE $1 OR a.acked_at IS NULL
 		ORDER BY a.last_at DESC
@@ -558,12 +559,15 @@ func (g *Registry) ListAlerts(ctx context.Context, includeAcked bool) ([]app.Ale
 	var out []app.Alert
 	for rows.Next() {
 		var a app.Alert
-		var acked, hndAt *time.Time
+		var acked, hndAt, seen *time.Time
 		var detail, reasons []byte
 		if err := rows.Scan(&a.ID, &a.DeviceID, &a.Hostname, &a.StoreCode, &a.Kind, &a.Severity, &a.CreatedAt,
 			&a.LastAt, &a.Occurrences, &detail, &acked, &a.AckedBy, &a.PeriodID, &a.Handling, &a.HandlingBy, &hndAt,
-			&a.HandlingNote, &reasons); err != nil {
+			&a.HandlingNote, &reasons, &a.DeviceStatus, &seen); err != nil {
 			return nil, err
+		}
+		if seen != nil {
+			a.LastSeen = *seen
 		}
 		if hndAt != nil {
 			a.HandlingAt = *hndAt
