@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -83,6 +84,9 @@ func TestPeriodsOnPostgres(t *testing.T) {
 	}
 	if ev.PeriodID != tl.Periods[0].ID || ev.Severity != "critical" {
 		t.Fatalf("cảnh báo của giai đoạn: %+v", alerts)
+	}
+	if !slices.Contains(ev.RuleIDs, "RAID-01") { // đủ rule của giai đoạn: trang Cảnh báo lọc theo rule
+		t.Fatalf("rule_ids: %v", ev.RuleIDs)
 	}
 	// Critical không tự đóng; kiểm định kỳ sau 2 ngày (máy vẫn gửi) không đổi gì.
 	hb(sigB)

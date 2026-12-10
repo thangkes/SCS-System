@@ -347,3 +347,21 @@ func TestIPAlertSkipsInactiveDevices(t *testing.T) {
 		t.Fatalf("chỉ máy đã duyệt: %d %s", w.Code, body)
 	}
 }
+
+// Trang Cảnh báo lọc theo rule: cảnh báo mang đủ rule_ids, phản hồi kèm tiêu đề các rule đó.
+func TestAlertRuleTitles(t *testing.T) {
+	d, _ := enrollDeps(t)
+	reg := d.Registry.(*fakeRegistry)
+	reg.mu.Lock()
+	reg.alerts = append(reg.alerts, Alert{ID: 200, DeviceID: 20, Kind: "event", Severity: "high", RuleIDs: []string{"R-ONE", "R-TWO"}})
+	reg.mu.Unlock()
+	r := httptest.NewRequest("GET", "/admin/v1/alerts", nil)
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	w := httptest.NewRecorder()
+	AdminHandler(d).ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, `"rule_ids":["R-ONE","R-TWO"]`) || !strings.Contains(body, `"rule_titles":{`) ||
+		!strings.Contains(body, `"R-TWO":`) {
+		t.Fatalf("rule_ids / rule_titles: %d %s", w.Code, body)
+	}
+}

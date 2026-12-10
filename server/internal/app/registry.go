@@ -216,6 +216,8 @@ type Alert struct {
 	// thu hồi và ghi rõ máy đã lâu không gọi về.
 	DeviceStatus string    `json:"device_status,omitempty"`
 	LastSeen     time.Time `json:"last_seen,omitzero"`
+	// RuleIDs: mọi rule đã báo trong giai đoạn (Reasons chỉ giữ 3 rule nặng nhất) — trang Cảnh báo lọc theo rule.
+	RuleIDs []string `json:"rule_ids,omitempty"`
 }
 
 // AlertReason: một rule đã báo trong giai đoạn cảnh báo.

@@ -235,12 +235,20 @@ func (a deviceAPI) alerts(w http.ResponseWriter, r *http.Request) {
 	if a.d.Rules != nil {
 		titles = a.d.Rules.Titles()
 	}
-	for i := range list { // kho rule; sự kiện sức khỏe máy và agent tự sinh không nằm trong kho rule (agenttitle.go)
+	// Tiêu đề lấy từ kho rule; sự kiện sức khỏe máy và agent tự sinh không nằm trong kho rule (agenttitle.go).
+	// ruleTitles: tiêu đề mọi rule có trong danh sách, cho ô lọc theo rule trên web.
+	ruleTitles := map[string]string{}
+	for i := range list {
 		for j := range list[i].Reasons {
 			list[i].Reasons[j].Title = ruleTitle(titles, list[i].Reasons[j].Rule)
 		}
+		for _, id := range list[i].RuleIDs {
+			if _, ok := ruleTitles[id]; !ok {
+				ruleTitles[id] = ruleTitle(titles, id)
+			}
+		}
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "alerts": list, "policy": a.policy()})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "alerts": list, "policy": a.policy(), "rule_titles": ruleTitles})
 }
 
 // policy: hạn tự đóng cảnh báo high và hạn mất liên lạc (phút) để web ghi đúng cấu hình.
