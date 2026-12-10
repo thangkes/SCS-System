@@ -88,6 +88,9 @@ func TestPeriodsOnPostgres(t *testing.T) {
 	if !slices.Contains(ev.RuleIDs, "RAID-01") { // đủ rule của giai đoạn: trang Cảnh báo lọc theo rule
 		t.Fatalf("rule_ids: %v", ev.RuleIDs)
 	}
+	if ev.QuietSince.IsZero() || !ev.OfflineSince.IsZero() { // critical "đã OK" tính từ sự kiện nặng gần nhất
+		t.Fatalf("quiet_since / offline_since: %v / %v", ev.QuietSince, ev.OfflineSince)
+	}
 	// Critical không tự đóng; kiểm định kỳ sau 2 ngày (máy vẫn gửi) không đổi gì.
 	hb(sigB)
 	if n, err := g.PeriodTick(ctx, time.Now().Add(-time.Minute)); err != nil || n != 0 {

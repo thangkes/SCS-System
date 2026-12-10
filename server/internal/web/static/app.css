@@ -721,3 +721,8 @@ label.inline input, label.inline select { height: 32px; }
 .lan-cell .strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lan-tn { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 .ip-card [data-ip-dev] { cursor: pointer; text-decoration: underline dotted; }
+.ok-quiet { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 4px 0 6px; }
+.ip-map { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.ip-map-other { display: flex; gap: 6px; align-items: flex-start; color: var(--warn); }
+.ip-map-other svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.warn-text { color: var(--warn); }

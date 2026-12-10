@@ -253,7 +253,7 @@ func (a deviceAPI) alerts(w http.ResponseWriter, r *http.Request) {
 
 // policy: hạn tự đóng cảnh báo high và hạn mất liên lạc (phút) để web ghi đúng cấu hình.
 func (a deviceAPI) policy() map[string]int {
-	p := map[string]int{"autoclose_min": 24 * 60, "offline_min": 15}
+	p := map[string]int{"autoclose_min": 24 * 60, "offline_min": 15, "critical_ok_min": int(CriticalOKAfter.Minutes())}
 	if c := a.d.Cfg; c != nil {
 		if c.AlertAutoClose > 0 {
 			p["autoclose_min"] = int(c.AlertAutoClose.Minutes())

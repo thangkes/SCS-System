@@ -218,7 +218,15 @@ type Alert struct {
 	LastSeen     time.Time `json:"last_seen,omitzero"`
 	// RuleIDs: mọi rule đã báo trong giai đoạn (Reasons chỉ giữ 3 rule nặng nhất) — trang Cảnh báo lọc theo rule.
 	RuleIDs []string `json:"rule_ids,omitempty"`
+	// Cảnh báo sự cố: lúc có sự kiện high / critical gần nhất (chưa có thì lúc mở) và lúc máy bắt đầu mất liên lạc
+	// (zero = đang gửi). Critical không tự đóng: yên quá CriticalOKAfter mà máy vẫn gửi thì web ghi "đã OK", chờ admin.
+	QuietSince   time.Time `json:"quiet_since,omitzero"`
+	OfflineSince time.Time `json:"offline_since,omitzero"`
 }
+
+// CriticalOKAfter: cảnh báo critical yên (không sự kiện nặng mới, máy vẫn gửi) bấy lâu thì web ghi "đã OK, chờ admin
+// xác nhận" — vẫn giữ mức critical, không tự đóng.
+const CriticalOKAfter = 24 * time.Hour
 
 // AlertReason: một rule đã báo trong giai đoạn cảnh báo.
 type AlertReason struct {

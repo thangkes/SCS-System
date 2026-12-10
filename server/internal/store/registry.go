@@ -549,7 +549,8 @@ func (g *Registry) ListAlerts(ctx context.Context, includeAcked bool) ([]app.Ale
 		           LIMIT 3) x) END,
 		       coalesce(d.status, ''), d.last_seen,
 		       CASE WHEN a.period_id IS NULL THEN NULL ELSE (
-		         SELECT array_agg(k ORDER BY k) FROM device_periods p, jsonb_object_keys(p.rules) k WHERE p.id = a.period_id) END
+		         SELECT array_agg(k ORDER BY k) FROM device_periods p, jsonb_object_keys(p.rules) k WHERE p.id = a.period_id) END,
+		       coalesce(hp.last_serious, hp.started_at), hp.offline_since
 		FROM alerts a LEFT JOIN devices d ON d.id = a.device_id LEFT JOIN device_periods hp ON hp.id = a.period_id
 		WHERE $1 OR a.acked_at IS NULL
 		ORDER BY a.last_at DESC
@@ -561,15 +562,21 @@ func (g *Registry) ListAlerts(ctx context.Context, includeAcked bool) ([]app.Ale
 	var out []app.Alert
 	for rows.Next() {
 		var a app.Alert
-		var acked, hndAt, seen *time.Time
+		var acked, hndAt, seen, quiet, offSince *time.Time
 		var detail, reasons []byte
 		if err := rows.Scan(&a.ID, &a.DeviceID, &a.Hostname, &a.StoreCode, &a.Kind, &a.Severity, &a.CreatedAt,
 			&a.LastAt, &a.Occurrences, &detail, &acked, &a.AckedBy, &a.PeriodID, &a.Handling, &a.HandlingBy, &hndAt,
-			&a.HandlingNote, &reasons, &a.DeviceStatus, &seen, &a.RuleIDs); err != nil {
+			&a.HandlingNote, &reasons, &a.DeviceStatus, &seen, &a.RuleIDs, &quiet, &offSince); err != nil {
 			return nil, err
 		}
 		if seen != nil {
 			a.LastSeen = *seen
+		}
+		if quiet != nil {
+			a.QuietSince = *quiet
+		}
+		if offSince != nil {
+			a.OfflineSince = *offSince
 		}
 		if hndAt != nil {
 			a.HandlingAt = *hndAt

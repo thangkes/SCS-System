@@ -361,7 +361,7 @@ func TestAlertRuleTitles(t *testing.T) {
 	AdminHandler(d).ServeHTTP(w, r)
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, `"rule_ids":["R-ONE","R-TWO"]`) || !strings.Contains(body, `"rule_titles":{`) ||
-		!strings.Contains(body, `"R-TWO":`) {
+		!strings.Contains(body, `"R-TWO":`) || !strings.Contains(body, `"critical_ok_min":1440`) {
 		t.Fatalf("rule_ids / rule_titles: %d %s", w.Code, body)
 	}
 }

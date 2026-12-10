@@ -2191,6 +2191,19 @@
     ...alertUsers(a), a.handling_note, a.handling_by, a.acked_by, a.detail ? JSON.stringify(a.detail) : '']
     .filter(Boolean).join('\n').toLowerCase();
 
+  // Cảnh báo critical (không tự đóng) mà đã yên đủ lâu — không có sự kiện high / critical mới, máy vẫn gửi bình thường:
+  // ghi "đã OK" để admin biết có thể xác nhận; mức vẫn là Nghiêm trọng cho tới khi admin xác nhận.
+  const criticalOK = (a, pol) => {
+    if (a.acked_at || a.kind !== 'event' || a.severity !== 'critical' || !a.quiet_since || a.offline_since) return false;
+    const now = Date.now();
+    if (a.last_seen && now - new Date(a.last_seen).getTime() > (pol.offline_min || 15) * 60000) return false;
+    return now - new Date(a.quiet_since).getTime() >= (pol.critical_ok_min || 1440) * 60000;
+  };
+  const okQuietHTML = (a, pol) => (criticalOK(a, pol)
+    ? `<div class="ok-quiet"><span class="pill pill-ok">Đã OK ${esc(fmtDur(Date.now() - new Date(a.quiet_since).getTime()))}</span>
+        <span class="sub-inline">Không có sự kiện nặng mới từ ${esc(fmtFull(a.quiet_since))}, máy vẫn gửi bình thường.
+        Vẫn giữ mức Nghiêm trọng: chờ admin xác nhận.</span></div>` : '');
+
   async function pageAlerts(mode) {
     const offline = mode === 'offline';
     setTitle(offline ? 'Mất liên lạc' : 'Cảnh báo');
@@ -2210,6 +2223,7 @@
           <select id="al-handling" aria-label="Lọc trạng thái xử lý">
             <option value="">Mọi trạng thái xử lý</option><option value="none">Chưa có trạng thái</option>
             <option value="waiting_info">Chờ thông tin</option><option value="reported">Đã gửi report</option>
+            <option value="ok_quiet">Nghiêm trọng đã OK, chờ admin xác nhận</option>
           </select>
           <label class="check"><input type="checkbox" id="al-all"> Hiện cả cảnh báo đã xác nhận</label>
           <span class="count" id="al-count"></span>
@@ -2248,7 +2262,8 @@
     };
     const render = () => {
       const all = base().filter((a) => (!state.sev || a.severity === state.sev) &&
-        (!state.handling || (state.handling === 'none' ? !a.handling : a.handling === state.handling)) &&
+        (!state.handling || (state.handling === 'ok_quiet' ? criticalOK(a, state.policy)
+          : state.handling === 'none' ? !a.handling : a.handling === state.handling)) &&
         storeOK(a) && (!state.user || alertUsers(a).includes(state.user)) && ruleOK(a) && qOK(a));
       const filtered = !!(state.q.trim() || state.store.trim() || state.user || state.rule);
       const pages = Math.max(1, Math.ceil(all.length / AL_PAGE));
@@ -2263,7 +2278,7 @@
         <tr${a.device_id ? ` class="clickable" data-dev="${esc(a.device_id)}" title="Bấm để xem tình trạng máy"` : ''}>
           <td>${pill(SEV[a.severity] || SEV.low)}</td>
           <td><span class="strong mono">${esc(a.hostname || '—')}</span>${a.store_code ? `<span class="sub">Siêu thị ${esc(storeLabel(a.store_code))}</span>` : ''}</td>
-          <td class="reasons-cell"><div class="reason-kind">${esc(KIND[a.kind] || a.kind)} ${a.acked_at ? '' : handlingPill(a)}</div>${!a.acked_at && a.handling_note ? `<div class="sub">${esc(a.handling_note)}</div>` : ''}${offline
+          <td class="reasons-cell"><div class="reason-kind">${esc(KIND[a.kind] || a.kind)} ${a.acked_at ? '' : handlingPill(a)}</div>${okQuietHTML(a, state.policy)}${!a.acked_at && a.handling_note ? `<div class="sub">${esc(a.handling_note)}</div>` : ''}${offline
             ? `<div class="reason-line">Từ ${esc(fmtFull(a.created_at))} (${esc(ago(new Date(a.created_at)))})${a.acked_at ? '' : `, quá ${esc(fmtDur(state.policy.offline_min * 60000))} không gửi gì`}</div>`
             : reasonsHTML(a, 3)}</td>
           <td class="num hide-sm">${a.occurrences}</td>
@@ -2412,6 +2427,28 @@
     ipPendingCount = ipList.length;
     setPendingCount(list.length);
     const ipsOf = (code) => (storeCache[code] && storeCache[code].ips) || [];
+    // IP → các siêu thị đang khai báo IP đó (IP chính + IP thêm trong thông tin siêu thị).
+    const ipOwner = new Map();
+    Object.values(storeCache).forEach((st) => (st.ips || []).forEach((ip) => {
+      if (!ipOwner.has(ip)) ipOwner.set(ip, []);
+      ipOwner.get(ip).push(st.code);
+    }));
+    const ownersOf = (ip, code) => (ipOwner.get(ip) || []).filter((c) => c !== code);
+    const gotOf = (a) => (a.detail && a.detail.got) || '';
+    // Dòng giải thích IP lạ: thuộc siêu thị nào khác / chưa khai báo ở đâu, và máy khác cùng gửi từ IP đó.
+    const ipMapHTML = (ip, code, others) => {
+      const own = ownersOf(ip, code);
+      const lines = [own.length
+        ? `<div class="ip-map ip-map-other">${ICON.warn}<span>IP <b class="mono">${esc(ip)}</b> đang khai báo cho siêu thị
+            <b>${own.map((c) => esc(storeLabel(c))).join(', ')}</b>${code ? `, không phải siêu thị ${esc(storeLabel(code))}` : ''}.
+            Có thể hostname sai mã siêu thị, máy đã chuyển sang siêu thị khác, hoặc hai siêu thị dùng chung đường mạng.</span></div>`
+        : `<div class="ip-map">IP <b class="mono">${esc(ip)}</b> chưa khai báo cho siêu thị nào (đổi nhà mạng, đường dự phòng, máy mang ra ngoài…).</div>`];
+      if (others && others.length) {
+        lines.push(`<div class="ip-map">Cùng gửi từ IP này: ${others.map((o) => `<span class="mono">${esc(o.hostname || '—')}</span>${o.store_code && o.store_code !== code ? ` (siêu thị ${esc(storeLabel(o.store_code))})` : ''}`).join(', ')}</div>`);
+      }
+      return lines.join('');
+    };
+    const ipOther = ipList.filter((a) => ownersOf(gotOf(a), a.store_code).length).length;
     const sig = JSON.stringify([list, auto, ipList.map((a) => [a.id, a.detail, a.occurrences, ipsOf(a.store_code), ipStale(a)]),
       list.map((d) => ipsOf(d.store_code))]);
     if (soft && sig === softSig.pending) return;
@@ -2424,7 +2461,8 @@
       if (!d.store_wan_ip) return check('ok', `Siêu thị chưa có IP WAN: duyệt máy này sẽ đặt ${d.enroll_ip} làm IP WAN`);
       return ipMatch(d)
         ? check('ok', 'IP khớp IP WAN của siêu thị')
-        : check('warn', `IP ${d.enroll_ip} chưa khai báo cho siêu thị (${(ipsOf(d.store_code).length ? ipsOf(d.store_code) : [d.store_wan_ip]).join(', ')})`);
+        : check('warn', `IP ${d.enroll_ip} chưa khai báo cho siêu thị (${(ipsOf(d.store_code).length ? ipsOf(d.store_code) : [d.store_wan_ip]).join(', ')})`
+          + (ownersOf(d.enroll_ip, d.store_code).length ? ` — IP này đang khai báo cho siêu thị ${ownersOf(d.enroll_ip, d.store_code).map(storeLabel).join(', ')}` : ''));
     };
     // IP gửi khớp IP chính hoặc một IP thêm của siêu thị.
     const ipMatch = (d) => d.store_wan_ip === d.enroll_ip || ipsOf(d.store_code).includes(d.enroll_ip);
@@ -2462,7 +2500,8 @@
 
     // Máy đã duyệt gửi từ IP chưa khai báo: thêm IP vào siêu thị (hoặc máy quay về IP cũ) thì tự đóng.
     const ipCard = ipList.length ? `<div class="card ip-card">
-        <div class="card-head"><h2>Máy gửi từ IP chưa khai báo</h2><span class="pill pill-warn">${fmtNum(ipList.length)} máy</span></div>
+        <div class="card-head"><h2>Máy gửi từ IP chưa khai báo</h2><span class="pill pill-warn">${fmtNum(ipList.length)} máy</span>
+          ${ipOther ? `<span class="pill pill-bad">${fmtNum(ipOther)} máy gửi từ IP của siêu thị khác</span>` : ''}</div>
         <p class="hint">Máy đã duyệt gọi về từ IP không nằm trong IP WAN đã khai báo của siêu thị (đổi nhà mạng, đường dự phòng, máy bị mang ra
           ngoài…). Đúng là IP của siêu thị thì thêm vào thông tin siêu thị: mục này tự đóng ngay. Máy quay về IP đã khai báo cũng tự đóng.</p>
         <ul class="list">${ipList.map((a) => {
@@ -2472,6 +2511,7 @@
             <div class="title"><span class="mono clickable" data-ip-dev="${esc(a.device_id)}" title="Xem tình trạng máy">${esc(a.hostname || '—')}</span>
               <span class="sub">Siêu thị ${esc(storeLabel(a.store_code))}</span></div>
             <div>Gửi từ <b class="mono">${esc(got)}</b> · IP khai báo: <span class="mono">${esc((ips.length ? ips : [a.detail && a.detail.expected || '—']).join(', '))}</span></div>
+            ${ipMapHTML(got, a.store_code, ipList.filter((x) => x !== a && gotOf(x) === got))}
             <div class="sub">Từ ${esc(ago(new Date(a.created_at)))}${a.occurrences > 1 ? ` · đã đổi IP lạ ${esc(a.occurrences)} lần` : ''}${ipStale(a)
               ? ` · <span class="pill pill-warn">Mất liên lạc ${esc(ago(new Date(a.last_seen)))}</span> IP trên là IP lần cuối gọi về` : ''}</div>
             <div class="item-actions">
@@ -2547,6 +2587,11 @@
       if (ips.length >= 9) { toast('Siêu thị đã đủ 9 IP: mở "Sửa thông tin siêu thị…" để bỏ bớt IP cũ'); return; }
       const ok = await confirmBox('Thêm IP vào siêu thị?',
         `<p>Thêm <b class="mono">${esc(got)}</b> vào IP WAN của siêu thị <b>${esc(storeLabel(a.store_code))}</b>${ips.length ? ` (đang có ${esc(ips.join(', '))})` : ''}.</p>
+         ${(() => {
+           const own = ownersOf(got, a.store_code);
+           return own.length ? `<p class="warn-text">IP này đang khai báo cho siêu thị <b>${own.map((c) => esc(storeLabel(c))).join(', ')}</b>:
+             thêm vào sẽ thành IP dùng chung của hai siêu thị. Nếu máy đặt sai mã siêu thị thì sửa hostname thay vì thêm IP.</p>` : '';
+         })()}
          <p>Máy của siêu thị gửi từ IP này không bị báo nữa; mục này đóng ngay. Lưu ý: khi bật duyệt tự động, máy mới xin đăng ký từ IP này cũng được duyệt tự động.</p>`,
         'Thêm IP');
       if (!ok) return;
