@@ -2163,6 +2163,8 @@
 
   // Rule của cảnh báo: rule_ids (mọi rule của giai đoạn, server mới) hoặc 3 rule trong lý do (server cũ).
   const alertRules = (a) => a.rule_ids || (a.reasons || []).map((r) => r.rule);
+  // Khóa của một người trong thông tin siêu thị: mã user nếu ghi dạng "mã - Tên", không thì cả chuỗi.
+  const personKey = (v) => { const p = personCode(v); return p ? p.code : (v || '').trim(); };
   // User trong dòng log mẫu (log không gửi riêng trường user): người chạy sudo, đăng nhập SSH, su, mở phiên, thêm nhóm…
   const USER_RES = [
     /\bsudo:\s+([\w.@-]+)\s+:/, /\bpkexec\[\d+\]: ([\w.@-]+):/, /\bAccepted \S+ for ([\w.@-]+) from/,
@@ -2185,8 +2187,10 @@
     userCache.set(a, list);
     return list;
   };
-  // Chuỗi để tìm: máy, siêu thị, loại, rule (mã + tiêu đề), dòng log mẫu, user, ghi chú / người xử lý, chi tiết.
+  // Chuỗi để tìm: máy, siêu thị (cả người phụ trách), loại, rule (mã + tiêu đề), dòng log mẫu, user trong log,
+  // ghi chú / người xử lý, chi tiết.
   const alertHaystack = (a, titles) => [a.hostname, a.store_code, storeLabel(a.store_code || ''), KIND[a.kind], a.kind,
+    ...STORE_PEOPLE.map(([f]) => (storeCache[a.store_code] || {})[f]),
     ...alertRules(a).flatMap((r) => [r, titles[r]]), ...(a.reasons || []).flatMap((r) => [r.title, r.sample]),
     ...alertUsers(a), a.handling_note, a.handling_by, a.acked_by, a.detail ? JSON.stringify(a.detail) : '']
     .filter(Boolean).join('\n').toLowerCase();
@@ -2209,7 +2213,7 @@
     setTitle(offline ? 'Mất liên lạc' : 'Cảnh báo');
     const page = view;
     const state = { sev: '', handling: '', all: false, list: [], page: 0, policy: { autoclose_min: 1440, offline_min: 15 },
-      q: '', store: '', user: '', rule: '', titles: {} };
+      q: '', store: '', person: '', rule: '', titles: {} };
     const AL_PAGE = 30;
     page.innerHTML = `
       ${offline ? `<div class="callout callout-info">Máy quá hạn không gửi gì. Tự đóng khi máy gửi lại; vẫn tính là sự cố trong
@@ -2232,8 +2236,8 @@
         <div class="toolbar al-filters">
           <input type="search" id="al-q" placeholder="Tìm hostname, siêu thị, ${offline ? '' : 'rule, user, nội dung log, '}ghi chú…" aria-label="Tìm cảnh báo" autocomplete="off">
           <label class="inline">Siêu thị <input id="al-store" list="dl-al-store" placeholder="mã hoặc tên" autocomplete="off"></label>
-          ${offline ? '' : `<label class="inline">User <select id="al-user" aria-label="Lọc theo user"></select></label>
-          <label class="inline">Rule <select id="al-rule" aria-label="Lọc theo rule"></select></label>`}
+          <label class="inline">Quản lý <select id="al-person" aria-label="Lọc theo người quản lý siêu thị"></select></label>
+          ${offline ? '' : '<label class="inline">Rule <select id="al-rule" aria-label="Lọc theo rule"></select></label>'}
           <button type="button" class="btn btn-sm" id="al-clear">Xóa lọc</button>
           <datalist id="dl-al-store"></datalist>
         </div>
@@ -2253,6 +2257,12 @@
       const code = (/^(\d+)(?:\s+-\s+|$)/.exec(v) || [])[1];
       return code ? a.store_code === code : storeLabel(a.store_code || '').toLowerCase().includes(v.toLowerCase());
     };
+    // Người phụ trách siêu thị (thông tin siêu thị đã nạp): giá trị "vai trò|mã user".
+    const personOK = (a) => {
+      if (!state.person) return true;
+      const [f, key] = state.person.split('|');
+      return personKey((storeCache[a.store_code] || {})[f]) === key;
+    };
     const ruleOK = (a) => !state.rule || (state.rule.startsWith('kind:') ? a.kind === state.rule.slice(5) : alertRules(a).includes(state.rule));
     const qOK = (a) => {
       const words = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -2264,8 +2274,8 @@
       const all = base().filter((a) => (!state.sev || a.severity === state.sev) &&
         (!state.handling || (state.handling === 'ok_quiet' ? criticalOK(a, state.policy)
           : state.handling === 'none' ? !a.handling : a.handling === state.handling)) &&
-        storeOK(a) && (!state.user || alertUsers(a).includes(state.user)) && ruleOK(a) && qOK(a));
-      const filtered = !!(state.q.trim() || state.store.trim() || state.user || state.rule);
+        storeOK(a) && personOK(a) && ruleOK(a) && qOK(a));
+      const filtered = !!(state.q.trim() || state.store.trim() || state.person || state.rule);
       const pages = Math.max(1, Math.ceil(all.length / AL_PAGE));
       state.page = Math.min(state.page, pages - 1);
       const rows = all.slice(state.page * AL_PAGE, state.page * AL_PAGE + AL_PAGE);
@@ -2298,23 +2308,42 @@
         return [...m.entries()].sort((x, y) => y[1] - x[1] || String(x[0]).localeCompare(String(y[0])));
       };
       $('#dl-al-store').innerHTML = tally((a) => [a.store_code]).map(([c]) => `<option value="${esc(storeLabel(c))}"></option>`).join('');
-      if (offline) return;
       const keep = (sel, val, opts) => {
         // giá trị đang chọn không còn trong danh sách (cảnh báo đã đóng) vẫn giữ để người dùng thấy mình đang lọc gì
         const has = opts.includes(`value="${esc(val)}"`);
         sel.innerHTML = opts + (val && !has ? `<option value="${esc(val)}">${esc(val)} (0)</option>` : '');
         sel.value = val;
       };
-      keep($('#al-user'), state.user, '<option value="">Mọi user</option>' +
-        tally(alertUsers).map(([u, n]) => `<option value="${esc(u)}">${esc(u)} (${fmtNum(n)})</option>`).join(''));
-      const rules = tally(alertRules).map(([r, n]) => {
-        const t = state.titles[r];
-        return `<option value="${esc(r)}">${esc(t && t !== r ? `${t} — ${r}` : r)} (${fmtNum(n)})</option>`;
+      // Người quản lý / phó / trưởng nhóm / phó phòng của các siêu thị có cảnh báo, nhóm theo vai trò.
+      keep($('#al-person'), state.person, '<option value="">Mọi người phụ trách</option>' + STORE_PEOPLE.map(([f, label]) => {
+        const names = {};
+        const opts = tally((a) => {
+          const v = (storeCache[a.store_code] || {})[f];
+          const k = personKey(v);
+          if (k && !names[k]) names[k] = v.trim();
+          return k ? [k] : [];
+        }).map(([k, n]) => `<option value="${esc(`${f}|${k}`)}">${esc(names[k])} (${fmtNum(n)})</option>`).join('');
+        return opts ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : '';
+      }).join(''));
+      if (offline) return;
+      // Rule nhóm theo mức (nặng trước); mức = mức cao nhất rule đó đã báo trong các cảnh báo đang xem.
+      const ruleSev = {};
+      list.forEach((a) => alertRules(a).forEach((r) => {
+        const sv = (a.rule_severity && a.rule_severity[r]) || ((a.reasons || []).find((x) => x.rule === r) || {}).severity || 'info';
+        if (!ruleSev[r] || SEV_RANK[sv] > SEV_RANK[ruleSev[r]]) ruleSev[r] = sv;
+      }));
+      const ruleTally = tally(alertRules);
+      const rules = Object.keys(SEV_RANK).sort((x, y) => SEV_RANK[y] - SEV_RANK[x]).map((sv) => {
+        const opts = ruleTally.filter(([r]) => ruleSev[r] === sv).map(([r, n]) => {
+          const t = state.titles[r];
+          return `<option value="${esc(r)}" class="opt-sev-${esc(sv)}">[${esc((SEV[sv] || ['', 'Thông tin'])[1])}] ${esc(t && t !== r ? `${t} — ${r}` : r)} (${fmtNum(n)})</option>`;
+        }).join('');
+        return opts ? `<optgroup label="Mức ${esc((SEV[sv] || ['', 'Thông tin'])[1])}">${opts}</optgroup>` : '';
       }).join('');
       const kinds = tally((a) => (a.kind === 'event' ? [] : [a.kind]))
         .map(([k, n]) => `<option value="kind:${esc(k)}">${esc(KIND[k] || k)} (${fmtNum(n)})</option>`).join('');
       keep($('#al-rule'), state.rule, '<option value="">Mọi rule</option>' +
-        (rules ? `<optgroup label="Rule">${rules}</optgroup>` : '') + (kinds ? `<optgroup label="Loại cảnh báo khác">${kinds}</optgroup>` : ''));
+        rules + (kinds ? `<optgroup label="Loại cảnh báo khác">${kinds}</optgroup>` : ''));
     };
 
     const load = async () => {
@@ -2357,12 +2386,10 @@
     };
     $('#al-q').addEventListener('input', onFilter('q'));
     $('#al-store').addEventListener('input', onFilter('store'));
-    if (!offline) {
-      $('#al-user').addEventListener('change', onFilter('user'));
-      $('#al-rule').addEventListener('change', onFilter('rule'));
-    }
+    $('#al-person').addEventListener('change', onFilter('person'));
+    if (!offline) $('#al-rule').addEventListener('change', onFilter('rule'));
     $('#al-clear').addEventListener('click', () => {
-      Object.assign(state, { q: '', store: '', user: '', rule: '', page: 0 });
+      Object.assign(state, { q: '', store: '', person: '', rule: '', page: 0 });
       $('#al-q').value = ''; $('#al-store').value = '';
       fillFilters(); render();
     });

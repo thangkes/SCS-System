@@ -726,3 +726,7 @@ label.inline input, label.inline select { height: 32px; }
 .ip-map-other { display: flex; gap: 6px; align-items: flex-start; color: var(--warn); }
 .ip-map-other svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .warn-text { color: var(--warn); }
+/* Ô lọc rule: chữ của lựa chọn theo mức (Chromium / Firefox trên Windows có tô màu option). */
+option.opt-sev-critical { color: var(--bad); font-weight: 600; }
+option.opt-sev-high { color: var(--warn); }
+option.opt-sev-medium { color: var(--info); }

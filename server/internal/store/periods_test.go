@@ -85,8 +85,8 @@ func TestPeriodsOnPostgres(t *testing.T) {
 	if ev.PeriodID != tl.Periods[0].ID || ev.Severity != "critical" {
 		t.Fatalf("cảnh báo của giai đoạn: %+v", alerts)
 	}
-	if !slices.Contains(ev.RuleIDs, "RAID-01") { // đủ rule của giai đoạn: trang Cảnh báo lọc theo rule
-		t.Fatalf("rule_ids: %v", ev.RuleIDs)
+	if !slices.Contains(ev.RuleIDs, "RAID-01") || ev.RuleSeverity["RAID-01"] != "critical" { // đủ rule của giai đoạn: trang Cảnh báo lọc theo rule
+		t.Fatalf("rule_ids / rule_severity: %v %v", ev.RuleIDs, ev.RuleSeverity)
 	}
 	if ev.QuietSince.IsZero() || !ev.OfflineSince.IsZero() { // critical "đã OK" tính từ sự kiện nặng gần nhất
 		t.Fatalf("quiet_since / offline_since: %v / %v", ev.QuietSince, ev.OfflineSince)
