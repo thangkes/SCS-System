@@ -227,7 +227,7 @@ go test ./common/... ./server/... ./agent/...
 (cd agent  && CGO_ENABLED=0 go build -trimpath -o bin/scs-agent  ./cmd/scs-agent)
 ```
 
-Cần Go ≥ 1.22 (khuyến nghị bản mới nhất).
+Cần Go ≥ 1.24 (khuyến nghị bản mới nhất; menu cài đặt dùng 1.27). Từ 1.24, TLS giữa agent và server dùng trao đổi khóa lai hậu lượng tử X25519MLKEM768.
 
 ## Giấy phép
 

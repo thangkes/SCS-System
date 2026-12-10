@@ -1,3 +1,3 @@
 module github.com/thangkes/SCS-System/common
 
-go 1.22
+go 1.24

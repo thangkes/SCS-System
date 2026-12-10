@@ -22,7 +22,7 @@ Chạy lại nhiều lần được.
 
 ## Chạy thử trên Ubuntu (cài tay)
 
-Cần Go ≥ 1.22 (nên cài bản mới từ https://go.dev/dl thay vì `apt`) và Docker có plugin compose
+Cần Go ≥ 1.24 (nên cài bản mới từ https://go.dev/dl thay vì `apt`) và Docker có plugin compose
 (`sudo apt install docker.io docker-compose-v2`, rồi `sudo usermod -aG docker $USER` và đăng nhập lại).
 
 ```bash
