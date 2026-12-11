@@ -1532,13 +1532,20 @@
     $('#lan-csv').addEventListener('click', () => {
       // Ô bắt đầu bằng = + - @ (tên siêu thị do người nhập) thì thêm ' để Excel không chạy như công thức.
       const cell = (v) => { let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
-      const lines = [['Siêu thị', 'Tên', 'Không rõ', 'Có mặt', 'Từng thấy', 'Thiếu', 'Thiếu theo loại', 'TN quét thấy', 'Máy có agent',
-        'TN chưa có agent', 'Máy agent sai IP', 'Báo gần nhất'].map(cell).join(',')];
+      const lines = [['Siêu thị', 'Tên', 'Thiết bị tổng online', 'Thiết bị offline - từng thấy', 'Thiết bị thiếu', 'Thiếu theo loại',
+        'Tổng số máy TN có trong siêu thị', 'Máy có agent', 'Máy chưa có agent', 'Vị trí máy chưa có agent', 'Máy agent sai IP',
+        'Báo gần nhất'].map(cell).join(',')];
       filtered().forEach((s) => {
         const info = storeCache[s.store] || {};
-        lines.push([s.store, info.name || '', s.unknown ? 'có' : '', s.present, s.ever_seen, s.missing,
+        const dots = s.dots || [];
+        // Siêu thị "không rõ" (không máy nào báo trong 5 giờ): không biết thiết bị nào đang online/offline.
+        const unk = (n) => (s.unknown ? 'Không rõ' : n);
+        lines.push([s.store, info.name || '',
+          unk(s.present), unk(Math.max(0, s.ever_seen - s.present)), unk(s.missing),
           Object.entries(s.missing_by || {}).map(([k, n]) => `${lanTypes[k] || k}: ${n}`).join('; '),
-          s.tn_scanned, s.tn_agents, s.tn_no_agent, s.tn_wrong_ip, s.last_at || ''].map(cell).join(','));
+          dots.filter((d) => d.t === 'tn').length, s.tn_agents, s.tn_no_agent,
+          dots.filter((d) => d.tn === 'chua_agent').map((d) => (d.l ? `${d.l} (${d.ip})` : d.ip)).join('; '),
+          s.tn_wrong_ip, s.last_at || ''].map(cell).join(','));
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
