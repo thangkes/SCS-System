@@ -10,7 +10,7 @@ import (
 // DB không chạy: Open vẫn thành công (kết nối lười), ReadyCheck báo lỗi nhanh.
 func TestReadyCheckUnreachable(t *testing.T) {
 	ctx := context.Background()
-	p, err := Open(ctx, "postgres://scs:MatKhauBiMat@127.0.0.1:1/scs?sslmode=disable")
+	p, err := Open(ctx, "postgres://scs:MatKhauBiMat@127.0.0.1:1/scs?sslmode=disable", 0)
 	if err != nil {
 		t.Fatalf("Open không được lỗi khi DB chưa lên: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestReadyCheckUnreachable(t *testing.T) {
 }
 
 func TestOpenBadURLHidesSecret(t *testing.T) {
-	_, err := Open(context.Background(), "postgres://scs:MatKhauBiMat@127.0.0.1:5432/scs?sslmode=khong-hop-le")
+	_, err := Open(context.Background(), "postgres://scs:MatKhauBiMat@127.0.0.1:5432/scs?sslmode=khong-hop-le", 0)
 	if err == nil {
 		t.Fatal("chuỗi kết nối sai phải lỗi")
 	}

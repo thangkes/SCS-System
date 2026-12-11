@@ -114,6 +114,9 @@ type DB struct {
 	User     string
 	Password secret
 	SSLMode  string
+	// MaxConns (SCS_DB_MAX_CONNS): số kết nối tối đa của pool tới PostgreSQL (mặc định 25; PostgreSQL mặc định
+	// nhận 100). Mỗi heartbeat ~6 câu SQL ngắn; 10 kết nối cũ dễ thành hàng chờ khi gần 25.000 máy.
+	MaxConns int
 }
 
 // secret không bao giờ in ra giá trị thật khi format bằng fmt/log.
@@ -160,6 +163,7 @@ func Load() (*Config, error) {
 			User:     get("SCS_DB_USER", "scs"),
 			Password: secret(get("SCS_DB_PASSWORD", "")),
 			SSLMode:  get("SCS_DB_SSLMODE", "disable"),
+			MaxConns: getInt("SCS_DB_MAX_CONNS", 25, &errs),
 		},
 		NATSURL:     get("SCS_NATS_URL", "nats://127.0.0.1:4222"),
 		NATSUser:    get("SCS_NATS_USER", ""),
@@ -245,6 +249,9 @@ func (c *Config) validate() []error {
 	}
 	if c.DownloadMbps < 1 || c.DownloadMbps > 10000 {
 		errs = append(errs, fmt.Errorf("SCS_DOWNLOAD_MBPS phải từ 1 tới 10000, đang là %d", c.DownloadMbps))
+	}
+	if c.DB.MaxConns < 4 || c.DB.MaxConns > 90 {
+		errs = append(errs, errors.New("SCS_DB_MAX_CONNS phải từ 4 tới 90 (PostgreSQL mặc định nhận 100 kết nối)"))
 	}
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		errs = append(errs, errors.New("SCS_TLS_CERT và SCS_TLS_KEY phải khai cùng nhau"))

@@ -185,6 +185,51 @@ else
 	}
 fi
 version="$(git describe --tags --always)"
+
+# Bản Go: so với bản bản mới muốn (GO_VERSION mặc định trong setup.sh của bản mới). Bản vá bảo mật của Go
+# (crypto/tls, net/http…) chỉ tới server và agent khi build lại bằng Go mới: setup.sh cài, rồi menu 4 + 19.
+want_go="$(sed -nE 's/^GO_VERSION="\$\{GO_VERSION:-([0-9.]+)\}"$/\1/p' "$SERVER_DIR/scripts/setup.sh" | head -n1)"
+have_go="$("$GO" env GOVERSION 2>/dev/null)"; have_go="${have_go#go}"
+older() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" == "$1" ]]; }
+if [[ -n "$want_go" && -n "$have_go" ]] && older "$have_go" "$want_go"; then
+	warn "Go trên máy là $have_go, bản mới khuyên $want_go (có thể có bản vá bảo mật)"
+	echo "    Cài Go mới rồi chạy lại mục này: cd $SERVER_DIR && sudo GO_VERSION=$want_go bash scripts/setup.sh"
+	if ! confirm "Vẫn build bằng Go $have_go?"; then restore; exit 0; fi
+else
+	ok "Go $have_go${want_go:+ (bản khuyên: $want_go)}"
+fi
+
+# govulncheck: lỗ hổng đã biết trong Go và thư viện mà server / agent THẬT SỰ gọi tới (cơ sở dữ liệu vuln.go.dev).
+# Không chặn cập nhật: có lỗ hổng thì hỏi; không có mạng / chưa cài được thì chỉ cảnh báo.
+VULN="$(command -v govulncheck || true)"
+[[ -n "$VULN" ]] || VULN="$("$GO" env GOPATH)/bin/govulncheck"
+if [[ ! -x "$VULN" ]]; then
+	echo "  Cài govulncheck (go install golang.org/x/vuln/cmd/govulncheck, kiểm checksum qua sum.golang.org)…"
+	"$GO" install golang.org/x/vuln/cmd/govulncheck@latest >/tmp/scs-update-vuln.log 2>&1 || true
+fi
+if [[ -x "$VULN" ]]; then
+	# Mỗi module một lượt (govulncheck không chạy từ gốc go.work). Mã 3 = có lỗ hổng; mã khác 0/3 = lỗi chạy.
+	vrc=0
+	: >/tmp/scs-update-vuln.log
+	for m in server agent common; do
+		mrc=0
+		(cd "$REPO_DIR/$m" && echo "===== $m" && "$VULN" ./...) >>/tmp/scs-update-vuln.log 2>&1 || mrc=$?
+		if [[ $mrc -eq 3 ]]; then vrc=3; elif [[ $mrc -ne 0 && $vrc -ne 3 ]]; then vrc=$mrc; fi
+	done
+	case $vrc in
+		0) ok "govulncheck: không có lỗ hổng đã biết ảnh hưởng tới code" ;;
+		3)
+			warn "govulncheck thấy lỗ hổng đã biết ảnh hưởng tới code:"
+			grep -E '^(=====|Vulnerability #|    Fixed in)' /tmp/scs-update-vuln.log | head -n 40 | sed 's/^/    /'
+			echo "    Đầy đủ: /tmp/scs-update-vuln.log. Lỗ hổng trong thư viện chuẩn: cài Go mới (setup.sh) rồi cập nhật lại."
+			if ! confirm "Vẫn cập nhật?"; then restore; exit 0; fi
+			;;
+		*) warn "govulncheck không chạy được (mạng tới vuln.go.dev?), bỏ qua: /tmp/scs-update-vuln.log" ;;
+	esac
+else
+	warn "Chưa có govulncheck (không tải được), bỏ qua bước quét lỗ hổng"
+fi
+
 # test_db_url: Postgres (compose) đang chạy thì dùng DB riêng scs_test (tạo nếu chưa có) để chạy cả test
 # cấu trúc DB / SQL trên PostgreSQL + TimescaleDB thật TRƯỚC khi cài. Test xóa và tạo lại bảng, nên chỉ bao
 # giờ trỏ vào scs_test, không phải DB đang chạy (test cũng tự từ chối DB không có chữ "test" trong tên).

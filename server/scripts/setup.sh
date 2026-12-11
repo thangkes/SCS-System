@@ -14,7 +14,7 @@
 #   ./scripts/setup.sh --start      cài xong khởi động Postgres + NATS
 #   ./scripts/setup.sh --test       cài xong chạy go test
 #   ./scripts/setup.sh --yes        không hỏi xác nhận
-#   GO_VERSION=1.27.0 ./scripts/setup.sh   chọn bản Go
+#   GO_VERSION=1.27.5 ./scripts/setup.sh   chọn bản Go
 #
 # Chạy lại nhiều lần được: phần nào đã đủ sẽ bỏ qua. Log ghi vào server/setup.log.
 
@@ -23,8 +23,8 @@ if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 
 set -Eeuo pipefail
 
-GO_VERSION="${GO_VERSION:-1.27.0}"
-GO_MIN="1.22"
+GO_VERSION="${GO_VERSION:-1.27.5}"
+GO_MIN="1.25"
 UBUNTU_MIN="22.04"
 MIN_DISK_GB=10
 MIN_RAM_MB=2048
@@ -269,9 +269,14 @@ plan_installs() {
 	fi
 
 	local gv; gv="$(go_version)"
-	if [[ -n "$gv" ]] && version_ge "$gv" "$GO_MIN"; then
+	if [[ -n "$gv" ]] && version_ge "$gv" "$GO_VERSION"; then
 		ok "Go $gv ($(go_bin))"
 		NEED_GO=0
+	elif [[ -n "$gv" ]] && version_ge "$gv" "$GO_MIN"; then
+		# Dùng được nhưng cũ hơn bản muốn: nâng lên (bản vá bảo mật của Go chỉ vào server / agent khi build lại).
+		info "Go $gv cũ hơn bản muốn $GO_VERSION"
+		TODO+=("Nâng Go $gv lên $GO_VERSION (tải từ dl.google.com, kiểm SHA256; bản cũ chuyển sang /usr/local/go.old)")
+		NEED_GO=1
 	else
 		info "Go ${gv:-chưa cài} (cần >= $GO_MIN)"
 		TODO+=("Cài Go $GO_VERSION vào /usr/local/go (tải từ dl.google.com, kiểm SHA256)")

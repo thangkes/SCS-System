@@ -13,13 +13,17 @@ import (
 
 // Open tạo pool kết nối. Pool kết nối lười: server vẫn khởi động được khi DB
 // chưa lên, /readyz sẽ báo chưa sẵn sàng cho tới khi DB kết nối được.
-func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+// maxConns <= 0 thì dùng 25.
+func Open(ctx context.Context, url string, maxConns int) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		// Không đính kèm lỗi gốc: thông báo của nó có thể chứa chuỗi kết nối.
 		return nil, errors.New("chuỗi kết nối DB không hợp lệ, kiểm tra SCS_DB_* trong .env")
 	}
-	cfg.MaxConns = 10
+	if maxConns <= 0 {
+		maxConns = 25
+	}
+	cfg.MaxConns = int32(maxConns)
 	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second

@@ -609,7 +609,33 @@
           </div>
           ${c.ingest_here ? '' : '<p class="hint">Cổng agent chạy ở tiến trình khác: không có số heartbeat / kết nối.</p>'}
         </section>
-      </div>`;
+      </div>${certWarn(j.certs)}`;
+  }
+
+  // Chứng chỉ của server: nhắc gia hạn (còn dưới 60 ngày) — log server chỉ cảnh báo khi còn dưới 7 ngày.
+  const CERT_WARN_DAYS = 60;
+  const certDays = (c) => (c.not_after ? Math.floor((new Date(c.not_after).getTime() - Date.now()) / 86400000) : null);
+  function certPill(c) {
+    const d = certDays(c);
+    if (d == null) return pill(['pill-bad', c.error || 'Không đọc được']);
+    if (d < 0) return pill(['pill-bad', 'Đã hết hạn']);
+    if (d < 14) return pill(['pill-bad', `Còn ${d} ngày`]);
+    if (d < CERT_WARN_DAYS) return pill(['pill-warn', `Còn ${d} ngày`]);
+    return pill(['pill-ok', `Còn ${fmtNum(d)} ngày`]);
+  }
+  function certWarn(certs) {
+    const bad = (certs || []).filter((c) => { const d = certDays(c); return d == null || d < CERT_WARN_DAYS; });
+    if (!bad.length) return '';
+    return `<div class="callout srv-pad">${bad.map((c) => `${certPill(c)} ${esc(c.name)}`).join('<br>')}
+      — gia hạn bằng menu server mục 7 (cấp lại chứng chỉ). Xem trang <a href="#/he-thong">Hệ thống</a>.</div>`;
+  }
+  function certCard(certs) {
+    const rows = (certs || []).map((c) => `<tr><td class="strong">${esc(c.name)}</td>
+      <td>${c.not_after ? esc(new Date(c.not_after).toLocaleDateString('vi-VN')) : '—'}</td><td>${certPill(c)}</td>
+      <td class="hide-sm mono">${esc(c.file)}</td></tr>`).join('');
+    return `<div class="card-head"><h2>Chứng chỉ</h2><span class="sub">Nhắc khi còn dưới ${CERT_WARN_DAYS} ngày. Chứng chỉ server: gia hạn bằng menu mục 7, agent không phải làm gì; CA hết hạn thì mọi agent phải cài lại.</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Chứng chỉ</th><th>Hết hạn</th><th>Còn lại</th><th class="hide-sm">File</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="4" class="empty">Server chạy không có chứng chỉ (bản dev).</td></tr>'}</tbody></table></div>`;
   }
 
   function kpi(label, value, meta, cls = '') {
@@ -2737,6 +2763,7 @@
     view.innerHTML = `
       ${can(LV.cluster) ? updateCard(updateInfo) : ''}
       <div class="status-grid" id="sys-grid"><div class="card status"><p>Đang kiểm tra…</p></div></div>
+      <div class="card" id="cert-card"><p class="hint">Đang đọc chứng chỉ…</p></div>
       <div class="card">
         <div class="card-head"><h2>Cổng dịch vụ</h2></div>
         <div class="table-wrap"><table>
@@ -2759,6 +2786,8 @@
       $('#sess-rows').addEventListener('click', onRevokeClick);
       loadSessions();
     }
+    getJSON('/admin/v1/server/stats').then((j) => { const c = $('#cert-card'); if (c) c.innerHTML = certCard(j.certs); })
+      .catch((err) => { const c = $('#cert-card'); if (c) c.innerHTML = `<p class="hint">Không đọc được hạn chứng chỉ: ${esc(err.message)}</p>`; });
     await refreshSystem();
     refreshTimer = setInterval(refreshSystem, 10000);
   }
@@ -3168,7 +3197,7 @@
       [rel, cfg, devices, fleet] = await Promise.all([
         getJSON('/admin/v1/agent/releases'),
         getJSON('/admin/v1/agent/config'),
-        getJSON('/admin/v1/devices?status=approved').then((j) => j.devices),
+        getJSON('/admin/v1/devices?status=approved&fields=brief').then((j) => j.devices),
         getJSON('/admin/v1/agent/fleet').then((j) => j.fleet).catch(() => null), // server bản cũ: bỏ phần thống kê
       ]);
     } catch (err) {
@@ -3484,7 +3513,7 @@
       try {
         const [j, devs] = await Promise.all([
           getJSON('/admin/v1/agent/servers'),
-          getJSON('/admin/v1/devices?status=approved').then((x) => x.devices).catch(() => []),
+          getJSON('/admin/v1/devices?status=approved&fields=brief').then((x) => x.devices).catch(() => []),
         ]);
         s = j.stats;
         hosts = new Map(devs.map((d) => [d.id, d.hostname]));
@@ -3722,7 +3751,7 @@
         const [j, as, devs] = await Promise.all([
           getJSON('/admin/v1/rules'),
           getJSON('/admin/v1/rules/assign').then((x) => x.assignments).catch(() => []),
-          getJSON('/admin/v1/devices?status=approved').then((x) => x.devices).catch(() => []),
+          getJSON('/admin/v1/devices?status=approved&fields=brief').then((x) => x.devices).catch(() => []),
         ]);
         const sig = JSON.stringify([j, as, devs.map((d) => [d.id, d.hostname])]);
         if (sig === state.sig && page.firstElementChild) return; // không đổi: không vẽ lại

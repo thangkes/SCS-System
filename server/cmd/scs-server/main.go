@@ -134,7 +134,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := store.Open(ctx, cfg.DatabaseURL())
+	db, err := store.Open(ctx, cfg.DatabaseURL(), cfg.DB.MaxConns)
 	if err != nil {
 		log.Error("không khởi động được", "err", err)
 		return 1

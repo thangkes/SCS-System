@@ -45,7 +45,7 @@ func TestLoadMigrationsRejectsBadSets(t *testing.T) {
 
 // DB chưa lên: Migrator không làm sập server, /readyz báo chưa sẵn sàng, ctx hủy thì dừng.
 func TestMigratorWaitsForDB(t *testing.T) {
-	pool, err := Open(context.Background(), "postgres://u:p@127.0.0.1:1/x?sslmode=disable&connect_timeout=1")
+	pool, err := Open(context.Background(), "postgres://u:p@127.0.0.1:1/x?sslmode=disable&connect_timeout=1", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

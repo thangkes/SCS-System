@@ -333,6 +333,9 @@ do_backup() {
 	echo "   1) Sao lưu ngay"
 	echo "   2) Xem log các lần sao lưu định kỳ"
 	echo "   3) Cách khôi phục từ một bản sao lưu"
+	echo "   4) Tạo bản MÃ HÓA nguyên server (DB + CA + khóa phát hành + cấu hình) và đẩy lên cloud"
+	echo "   5) Xem các bản trên cloud / tải một bản về"
+	echo "   6) Diễn tập khôi phục từ bản mã hóa (DB tạm, không đụng dữ liệu đang chạy)"
 	echo "   0) Quay lại"
 	ask "Chọn" 0
 	case "$REPLY" in
@@ -352,6 +355,32 @@ do_backup() {
 			echo "    $dc psql -U scs -d scs -c \"SELECT timescaledb_post_restore();\""
 			echo "    sudo systemctl start scs-server"
 			echo "  Chi tiết: server/README.md, mục \"Sao lưu DB\"."
+			echo "  Mất cả server: dùng bản mã hóa trên cloud (mục 5 tải về) → cloud-backup.sh decrypt → move-server.sh import."
+			;;
+		4)
+			echo "  Cần: rclone đã cấu hình bằng user đang dùng (chạy \"rclone config\" không sudo), SCS_BACKUP_REMOTE trong server.env"
+			echo "  (vd. gdrive:scs-backup). Mật khẩu KHÔNG được lưu — mất mật khẩu là không mở được bản sao lưu."
+			ask "Giữ bao nhiêu bản mới nhất trên cloud (Enter = không xóa bản cũ)" ""
+			local args=()
+			[[ -z "$REPLY" ]] || args+=(--keep "$REPLY")
+			sudo bash "$SCRIPTS/cloud-backup.sh" create "${args[@]}"
+			;;
+		5)
+			sudo bash "$SCRIPTS/cloud-backup.sh" list || return 0
+			ask "Tải bản nào về (tên file, latest = mới nhất, Enter = không tải)" ""
+			[[ -z "$REPLY" ]] || sudo bash "$SCRIPTS/cloud-backup.sh" get --name "$REPLY"
+			;;
+		6)
+			local f
+			f="$(sudo sh -c 'ls -1t /root/scs-backup-cloud/scs-backup-*.tar.gz.gpg 2>/dev/null | head -n1' || true)"
+			if [[ -z "$f" ]]; then
+				echo "  Chưa có bản nào trên máy: tải bản mới nhất từ cloud về trước."
+				sudo bash "$SCRIPTS/cloud-backup.sh" get --name latest || return 0
+				f="$(sudo sh -c 'ls -1t /root/scs-backup-cloud/scs-backup-*.tar.gz.gpg 2>/dev/null | head -n1' || true)"
+			fi
+			ask "Bản dùng để diễn tập" "$f"
+			sudo bash "$SCRIPTS/cloud-backup.sh" drill --file "$REPLY"
+			echo "  Xong thì xóa bản tải về nếu không cần: sudo shred -u /root/scs-backup-cloud/*"
 			;;
 	esac
 }

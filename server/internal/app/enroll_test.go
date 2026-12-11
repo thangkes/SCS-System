@@ -278,6 +278,11 @@ func TestDeviceAPI(t *testing.T) {
 	if code, body := call("GET", "/admin/v1/devices?status=approved", ""); code != 200 || !strings.Contains(body, `"store_wan_ip":"203.0.113.1"`) {
 		t.Fatalf("siêu thị phải nhận IP WAN của máy đầu tiên được duyệt: %s", body)
 	}
+	// Bản gọn: chỉ mã, hostname, siêu thị, bản agent, nhóm thử.
+	if code, body := call("GET", "/admin/v1/devices?status=approved&fields=brief", ""); code != 200 ||
+		!strings.Contains(body, `"hostname"`) || strings.Contains(body, `"fingerprint"`) || strings.Contains(body, `"store_wan_ip"`) {
+		t.Fatalf("danh sách gọn: %d %s", code, body)
+	}
 	// Một máy theo mã, mọi trạng thái (máy 1 đã thu hồi vẫn mở được chi tiết).
 	if code, body := call("GET", "/admin/v1/devices/3", ""); code != 200 || !strings.Contains(body, `"store_code":"12345"`) {
 		t.Fatalf("lấy một máy: %d %s", code, body)

@@ -45,6 +45,23 @@ func (a deviceAPI) list(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []Device{}
 	}
+	// fields=brief: chỉ mã, hostname, siêu thị, bản agent, nhóm thử — cho trang Agent / Rule / Địa chỉ server chỉ cần
+	// tra tên máy và đếm phiên bản (bản đầy đủ ~10 MB khi 25.000 máy, bản gọn ~1/8).
+	if r.URL.Query().Get("fields") == "brief" {
+		type brief struct {
+			ID           int64  `json:"id"`
+			Hostname     string `json:"hostname"`
+			StoreCode    string `json:"store_code,omitempty"`
+			AgentVersion string `json:"agent_version,omitempty"`
+			TestRing     bool   `json:"test_ring,omitempty"`
+		}
+		out := make([]brief, len(list))
+		for i, d := range list {
+			out[i] = brief{d.ID, d.Hostname, d.StoreCode, d.AgentVersion, d.TestRing}
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "devices": out})
+		return
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "devices": list})
 }
 

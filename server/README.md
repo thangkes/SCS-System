@@ -208,6 +208,18 @@ lại bảng nên chỉ chạy trên DB có chữ "test" trong tên (tự từ c
   thì không chạy. Lỗi thì `systemctl status scs-server-backup` báo failed, menu mục 18 hiện cảnh báo.
 - Bản sao lưu nằm **trên cùng ổ với DB**: hỏng ổ / mất máy là mất cả hai. Nên chép định kỳ ra máy khác (ổ ngoài,
   NAS) — bản sao lưu chứa toàn bộ dữ liệu (thông tin siêu thị, tài khoản, nhật ký), giữ kín như DB.
+- **Bản mã hóa trên cloud** (menu mục 18 → 4, `scripts/cloud-backup.sh create`): gói NGUYÊN server — DB (`pg_dump`),
+  `/etc/scs-server` (khóa CA, khóa phát hành, `server.env`), `/var/lib/scs-server` (trừ `agent-releases`, build lại
+  được) — mã hóa bằng `gpg` (AES-256, mật khẩu ≥ 12 ký tự, hỏi 2 lần, **không lưu ở đâu**), kiểm mở lại được, đẩy lên
+  `SCS_BACKUP_REMOTE` bằng rclone (chạy bằng user gọi sudo, cấu hình `rclone config` một lần), tải lại so SHA-256
+  rồi xóa bản trên máy. `--keep N` giữ N bản mới nhất trên cloud. Server không dừng. **Mất mật khẩu là không mở được.**
+- **Diễn tập khôi phục** (menu mục 18 → 6, `cloud-backup.sh drill --file <bản .gpg>`): giải mã, kiểm có khóa CA /
+  khóa phát hành / `server.env`, khôi phục DB vào DB tạm `scs_restore_test` trong cùng PostgreSQL, so số dòng từng bảng
+  với DB đang chạy, rồi xóa DB tạm và bản giải mã — DB đang chạy không bị đụng.
+- **Mất cả server**: tải bản về (menu 18 → 5 hoặc `cloud-backup.sh get --name latest`), `cloud-backup.sh decrypt` ra
+  gói giống gói chuyển server, rồi trên máy mới (đã chạy menu 1 → 2): `move-server.sh import --bundle <gói>`. Giữ đúng
+  CA và khóa phát hành nên agent không phải cài lại; địa chỉ máy mới phải nằm trong danh sách địa chỉ agent đã nhận
+  (menu 15) hoặc giữ đúng IP / tên cũ.
 - **Khôi phục** (ghi đè toàn bộ dữ liệu; menu mục 18 → 3 in đủ lệnh): dừng `scs-server` → `dropdb` / `createdb` →
   `CREATE EXTENSION timescaledb; SELECT timescaledb_pre_restore();` → `gzip -dc <file> | psql` →
   `SELECT timescaledb_post_restore();` → bật lại `scs-server`. Chưa diễn tập khôi phục trên máy thật: nên thử một lần
@@ -306,6 +318,14 @@ Duyệt tự động không bao giờ tự thay thế. Duyệt thường máy tr
   từng thay đổi, bản mới có đổi cấu trúc DB không, lần kiểm cuối, lỗi nếu có. Quá 2 ngày chưa kiểm thì báo timer có vấn đề.
 - Cài bản mới vẫn bằng menu **mục 4** / `scripts/update.sh` (test, sao lưu DB khi cần, lỗi thì quay về bản cũ). Cài xong
   `install.sh` tự chạy kiểm tra lại nên thông báo cũ biến mất. Kiểm ngay: `sudo systemctl start scs-server-update-check`.
+- **Go và lỗ hổng đã biết** (mỗi lần mục 4): so bản Go trên máy với `GO_VERSION` mặc định trong `setup.sh` của bản mới
+  (cũ hơn thì hỏi; cài Go mới: `sudo GO_VERSION=<bản> bash scripts/setup.sh`), rồi chạy `govulncheck` cho server, agent,
+  common (tự `go install` nếu chưa có; cần mạng tới vuln.go.dev). Có lỗ hổng ảnh hưởng tới code thì liệt kê và hỏi có
+  cập nhật tiếp không; không chạy được thì chỉ cảnh báo. Log: `/tmp/scs-update-vuln.log`. Bản vá Go tới agent bằng
+  build lại (mục 4) rồi phát hành (mục 19) — không phải cài lại từng máy.
+- **Hạn chứng chỉ**: trang **Hệ thống** có thẻ **Chứng chỉ** (chứng chỉ server cổng 6222 / 7222 và CA cấp chứng chỉ
+  agent); còn dưới 60 ngày thì thẻ Server ở **Tổng quan** nhắc. Gia hạn chứng chỉ server: menu mục 7 (cùng CA, agent
+  không phải làm gì).
 
 ## Lưu theo giai đoạn
 
